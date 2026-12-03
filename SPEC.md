@@ -27,8 +27,10 @@ not a paid plan, monetization quota, or per-user feature limit.
 ## DNS and proxy routing
 
 - DNS is available on UDP and TCP port 53, DNS-over-TLS on port 853, and
-  DNS-over-HTTPS at the public HTTPS web endpoint. If a trusted reverse proxy
-  terminates TLS, TLS and forwarded-header handling follow AI.md.
+  DNS-over-HTTPS at `/dns-query` on the public HTTPS web endpoint, following
+  RFC 8484, including its GET and POST methods and `application/dns-message`
+  wire format. If a trusted reverse proxy terminates TLS, TLS and
+  forwarded-header handling follow AI.md.
 - The HTTP forward proxy listens on port 3128. The unified SOCKS5 service
   listens on port 9050. Both services route `.onion` destinations through Tor,
   `.i2p` destinations directly through I2P, and clearnet destinations through
@@ -53,7 +55,14 @@ not a paid plan, monetization quota, or per-user feature limit.
   Role-specific bandwidth ceilings also apply. Traffic must never bypass the
   shared cap by falling back to a direct route. When the cap is exhausted,
   covered traffic is stopped until the next configured accounting period;
-  administrative access remains available.
+  administrative access remains available. The accounting period supports
+  daily, weekly, and monthly intervals, with monthly as the default. The
+  default monthly reset is on day 1 at 00:00. Operators can configure the
+  reset hour (0–23) for any period; weekly periods also have a configurable
+  reset weekday, and monthly periods have a configurable reset day of the
+  month (1–31). Weekday names may be entered in short or long form,
+  case-insensitively. A monthly reset day that does not exist in a given month
+  occurs on that month's final day.
 - Admin and setup access are publicly reachable according to AI.md's server
   listener behavior, while authentication and setup-token requirements remain
   unchanged.

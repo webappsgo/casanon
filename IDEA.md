@@ -37,7 +37,10 @@ The public gateway includes these services:
 - A single aggregate bandwidth cap shared by Tor roles, I2P, DNS, HTTP proxy,
   and SOCKS traffic. The cap counts combined incoming and outgoing transfer;
   per-role limits apply within that shared capacity, and no service bypasses
-  the aggregate cap.
+  the aggregate cap. The accounting period can be daily, weekly, or monthly;
+  monthly is the default and resets on the first day of the month. Operators
+  can configure the reset hour and, for weekly or monthly periods, the reset
+  weekday or day of the month.
 - A publicly reachable web UI, including a protected administration area, and
   a companion command-line client.
 - Operator tools for health, metrics, backups, notifications, and updates.
@@ -190,6 +193,5 @@ publicly reachable and require the authentication defined by AI.md PART 17.
 
 ### API routes
 
-No project-defined HTTP API routes beyond the routes defined by AI.md. The
-public DNS, DoH, DoT, HTTP proxy, and SOCKS interfaces are protocol services,
-not additional HTTP API routes.
+The public DNS-over-HTTPS service uses the RFC 8484 `/dns-query` endpoint. Other
+HTTP API routes are defined by AI.md.

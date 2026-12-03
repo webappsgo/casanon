@@ -179,21 +179,14 @@ Tor or I2P connectivity as a trust signal for the caller.
 
 ### Security decisions & exceptions
 
-Tor hidden-service support is part of the server's access model when the Tor
-provider is available. Publishing its address through discovery is an explicit
-operator choice. I2P eepsite activation follows AI.md's runtime policy, and
-publishing its address is also an explicit operator choice. These integrations
-serve Casanon itself; they do not turn the server into a general-purpose
-proxy, relay, or exit node.
-
-No product-specific exception to AI.md's security requirements is recorded.
-The data-plane services are intentionally public by default so clients can use
-the gateway without prior enrollment. Operators can restrict DNS, HTTP proxy,
-and SOCKS clients by source address range. Public reachability does not remove
-the admin authentication requirements in AI.md; the admin UI is reachable on
-the public listener but administrative functions remain protected. The public
-access model serves clients without prior enrollment while giving operators
-source-range controls for the DNS and proxy services.
+The Tor hidden service and I2P eepsite provide overlay access to Casanon's web
+application under the activation and publication rules in AI.md PART 32. The
+separate gateway services intentionally provide public DNS, HTTP/SOCKS proxy,
+Tor bridge, relay, and exit-relay access so clients can use them without prior
+enrollment. Operators may restrict DNS and proxy clients by source address
+range. Public proxy access hides a directly connected client's address from
+the destination, but not from the Casanon operator. Admin routes remain
+publicly reachable and require the authentication defined by AI.md PART 17.
 
 ### API routes
 

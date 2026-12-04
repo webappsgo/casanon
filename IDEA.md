@@ -193,5 +193,8 @@ publicly reachable and require the authentication defined by AI.md PART 17.
 
 ### API routes
 
-The public DNS-over-HTTPS service uses the RFC 8484 `/dns-query` endpoint. Other
-HTTP API routes are defined by AI.md.
+| Method | Path | Auth | Purpose | Request / response |
+|--------|------|------|---------|--------------------|
+| GET, POST | `/dns-query` | No user authentication; DNS source-range restrictions apply when configured | Resolve DNS questions over HTTPS using RFC 8484 | GET accepts an encoded DNS message in the `dns` query parameter; POST accepts a DNS message body. Both return a DNS message response. |
+
+Other HTTP API routes are defined by AI.md.

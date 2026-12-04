@@ -29,8 +29,10 @@ not a paid plan, monetization quota, or per-user feature limit.
 - DNS is available on UDP and TCP port 53, DNS-over-TLS on port 853, and
   DNS-over-HTTPS at `/dns-query` on the public HTTPS web endpoint, following
   RFC 8484, including its GET and POST methods and `application/dns-message`
-  wire format. If a trusted reverse proxy terminates TLS, TLS and
-  forwarded-header handling follow AI.md.
+  wire format. GET carries the encoded DNS message in the `dns` query
+  parameter; POST carries it in the request body. Successful responses use
+  `application/dns-message`. If a trusted reverse proxy terminates TLS, TLS
+  and forwarded-header handling follow AI.md.
 - The HTTP forward proxy listens on port 3128. The unified SOCKS5 service
   listens on port 9050. Both services route `.onion` destinations through Tor,
   `.i2p` destinations directly through I2P, and clearnet destinations through

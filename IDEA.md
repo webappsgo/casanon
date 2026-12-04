@@ -55,6 +55,16 @@ Hyphanet, authoritative DNS hosting, WireGuard VPN service, and user website
 hosting appeared in an older project specification but are not included in the
 current product scope.
 
+### Homepage
+
+- **Title:** Casanon.
+- **Description:** A public anonymity gateway for Tor, I2P, and clearnet access.
+- **Actions:** None.
+- **Sections:**
+  - **`learn-more` — Learn about Casanon:** One linked item, **`about` — About
+    the gateway**, with the description “Read about the gateway and how to use
+    it,” linking to `/server/about`.
+
 ### Client routing
 
 The HTTP proxy and SOCKS service select the egress network by destination:

@@ -53,9 +53,9 @@ relaying on one server while controlling their shared transfer budget.
 The product does not provide a general-purpose I2P router relay. Freenet/
 Hyphanet, authoritative DNS hosting, WireGuard VPN service, and user website
 hosting appeared in an older project specification but are not included in the
-current product scope. Casanon does not include a separate remote agent; its
-gateway roles run on the server and operators manage them through the web UI
-or companion command-line client.
+current product scope. An optional remote agent capability for management or
+monitoring is retained, but is not currently activated. Enabling it requires
+the project-specific agent contract described by AI.md.
 
 ### Homepage
 
@@ -106,6 +106,10 @@ SPEC.md. No such activation is currently recorded.
 - **Additional Server Admin:** An administrator who can manage the application
   according to the admin permissions defined by AI.md. Server Admins are
   application administrators, not privileged operating-system users.
+- **Agent:** An optional remote management or monitoring process with scoped
+  credentials. It is not currently activated; if enabled, its purpose,
+  communication direction, listeners, privileges, and placement must be
+  defined in this specification as required by AI.md.
 - **Regular User:** Not part of the active product scope unless PART 34 is
   explicitly activated in SPEC.md. Organizations and custom domains likewise
   require their respective SPEC.md activations.
@@ -117,14 +121,15 @@ settings, audit events, and credentials used by the companion client. It also
 handles separate configuration and persistent identity material for each Tor
 role, I2P identity and service state, DNS lookup and cache data, proxy and DNS
 access-control ranges, aggregate bandwidth counters, backups, update
-metadata, health, and metrics data.
+metadata, health, metrics data, and (if the optional agent capability is
+activated) scoped agent credentials and reports.
 
-Administrator credentials, one-time setup credentials, client tokens, Tor and
-I2P private identity material, and backups containing these values are highly
-sensitive. Proxy and DNS source addresses, lookup data, bandwidth counters,
-logs, and metrics may reveal client activity or operational details. Public
-health and service responses must not disclose secrets or private
-administration data.
+Administrator credentials, one-time setup credentials, client and agent
+tokens, Tor and I2P private identity material, and backups containing these
+values are highly sensitive. Proxy and DNS source addresses, lookup data,
+bandwidth counters, logs, and metrics may reveal client activity or operational
+details. Public health and service responses must not disclose secrets or
+private administration data.
 
 ### Trust boundaries & external services
 
@@ -144,13 +149,17 @@ administration data.
   dependencies outside the application's trust boundary. An unavailable
   overlay provider makes destinations on that overlay unavailable; it must not
   cause traffic to fall back to direct clearnet routing.
+- If activated, remote agents are separate clients with scoped access and may
+  operate on remote machines. They are not trusted with broader permissions
+  than their issued credentials allow.
 
 ### Threat model & abuse cases
 
 Primary assets are administrator access, setup credentials, client tokens, Tor
 role identities and configuration, I2P identity, DNS and proxy service
 integrity, the shared bandwidth budget, backups, and operational information
-that could expose the host or its clients.
+that could expose the host or its clients. If activated, scoped agent tokens
+and reports are also protected assets.
 
 Untrusted inputs include login and setup attempts, public DNS queries, HTTP and
 SOCKS proxy requests, client-supplied values, requests arriving through
@@ -162,8 +171,8 @@ Relevant attacker goals and abuse cases include:
 
 - Stealing or guessing credentials, abusing setup access, or taking over an
   administrator or client session.
-- Using a client token beyond its intended scope, or gaining server
-  administration through an authorization error.
+- Using a client or (if activated) agent token beyond its intended scope, or
+  gaining server administration through an authorization error.
 - Abusing a public HTTP or SOCKS proxy, DNS resolver, Tor exit, or relay to
   attack third parties, reach prohibited destinations, or exhaust bandwidth
   and server resources.

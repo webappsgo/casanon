@@ -63,6 +63,29 @@ the project-specific agent contract described by AI.md.
 - **Description:** A public anonymity gateway for Tor, I2P, and clearnet access.
 - **Actions:** None.
 - **Sections:**
+  - **`gateway-services` — Gateway services:**
+    - **`dns` — DNS resolution:** Resolve clearnet names and route `.onion`
+      and `.i2p` lookups to their respective networks over UDP/TCP port 53,
+      DoT port 853, or DoH at `/dns-query` on public HTTPS.
+    - **`http-proxy` — HTTP proxy:** Use port 3128 to route `.onion` through
+      Tor, `.i2p` through I2P, and clearnet destinations through Tor.
+    - **`socks` — SOCKS5:** Use port 9050 to route `.onion` through Tor,
+      `.i2p` through I2P, and clearnet destinations through Tor.
+  - **`tor-roles` — Tor roles:**
+    - **`tor-client` — Tor client:** Provides the Tor path for the gateway's
+      HTTP proxy and SOCKS services.
+    - **`bridge` — Bridge:** An independently configurable Tor bridge that
+      can operate alongside the other Tor roles.
+    - **`relay` — Relay:** An independently configurable Tor relay that can
+      operate alongside the other Tor roles.
+    - **`exit-relay` — Exit relay:** An independently configurable Tor exit
+      relay that can operate alongside the other Tor roles.
+  - **`operator-controls` — Operator controls:**
+    - **`bandwidth-budget` — Shared bandwidth cap:** Set one aggregate
+      transfer cap across Tor, I2P, DNS, HTTP proxy, and SOCKS traffic, with
+      daily, weekly, or monthly accounting periods.
+    - **`source-ranges` — Client access:** Restrict DNS, HTTP proxy, and SOCKS
+      access by source address range; all three are public by default.
   - **`learn-more` — Learn about Casanon:** One linked item, **`about` — About
     the gateway**, with the description “Read about the gateway and how to use
     it,” linking to `/server/about`.

@@ -63,23 +63,64 @@ metrics, and security settings are not configurable from those pages yet. The
 Network page below covers listener and trusted-proxy settings; it does not
 manage Tor or I2P services.
 
+## Web crawler rules
+
+The Web settings page at `/server/administration/web` links to the robots.txt
+editor. Administrators can update `web.robots.allow` and `web.robots.deny` at
+`/server/administration/web/robots`. The HTML form uses the admin session and
+CSRF token; the JSON API at `/api/v1/server/administration/web/robots` uses an
+administrator Bearer token. The public `/robots.txt` endpoint and the admin
+preview use the same rendering logic. Changes are written to the configuration
+layer that supplies the setting and take effect immediately.
+
+The `/server/administration/web/well-known` page lists the currently served
+well-known resources, identifies their generated source, and previews the exact
+rendered body. Unknown `/.well-known/*` resources are not listed and return 404.
+
+The Web settings page also edits the `web.cors` policy and optional root
+`/healthz` alias. CORS defaults to `*` (all origins, without credentials), accepts
+a comma-separated origin list, and can be disabled with an empty value. Origin
+lists include HTTPS `DOMAIN` entries and origins learned from trusted proxies.
+The authenticated `/api/v1/server/administration/web` GET and PATCH endpoints
+read or update those settings and report generated well-known resource metadata.
+
+## Help pages
+
+The Pages → Help editor at `/server/administration/pages/help` stores the
+general Help Markdown in `page.help.content` and the separate MCP project
+section in `page.help.mcp`. The values are also available through `GET` and
+`PATCH /api/v1/server/administration/pages/help`. Changes are saved to the
+configuration layer that supplies each value and applied to the running
+server. Help Markdown is escaped and rendered through the server's restricted
+Markdown renderer.
+
 ## Administrator API tokens
 
 `/server/administration/security/tokens` lists the signed-in administrator's
-named API tokens and provides a CSRF-protected form to create or revoke them.
-Token values are shown once after creation or rotation; later views show only
-the final four characters. Stored values are SHA-256 hashes. The operator token
-in `secrets.yml` is separate and is neither listed nor rotated on this page.
-Supported scopes are `global`, `read-write`, and `read`; expiration choices
-are never, 7 days, 1 month, 6 months, or 1 year.
+named API tokens and provides CSRF-protected rotate and revoke actions. Create
+or regenerate the dedicated `profile` token from
+`/server/administration/{username}/profile` after entering the current
+password. An existing active token of the same administrator can be adopted
+there without changing its value, scope, or expiry. Token values are shown
+once after creation or rotation; later views show only masked metadata. Stored
+values are SHA-256 hashes. The operator token in `secrets.yml` is separate and
+is managed from the Security page with fresh authentication. Rotation
+invalidates sessions established with the old operator token while password
+sessions stay active. Supported token
+scopes are `global`, `read-write`, and `read`; expiration choices include
+never, 7 days, 1 month, 6 months, 1 year, a custom UTC date, and the configured
+default. The configured maximum expiry is enforced.
 
 The Bearer-token API is rooted at
 `/api/v1/server/administration/security/tokens`:
 `GET` lists metadata, `POST /{id}/rotate` replaces a token while preserving its
-settings, and `DELETE /{id}` revokes one token. Creation is provided by the
-server-rendered form. Create and rotate return the raw value once. `read`
-tokens cannot call write methods, `read-write` tokens cannot call DELETE
-methods, and only `global` tokens can rotate or revoke tokens.
+settings, and `DELETE /{id}` revokes one token. Profile-token metadata and
+creation are also available at
+`/api/v1/server/administration/{username}/profile/token`; creation requires
+current-password reauthentication. Create and rotate return the raw value
+once. `read` tokens cannot call write methods, `read-write` tokens cannot call
+delete methods or administrator actions, and only `global` tokens can manage
+tokens. The built-in operator token is accepted by administrator APIs.
 
 ## Network
 
@@ -107,6 +148,9 @@ routes at `/api/v1/server/administration/scheduler` and its task-specific
 subroutes. Five-field cron schedules accept numeric values, lists, ranges, and
 steps; month and weekday names are also accepted case-insensitively (for
 example, `0 3 * JAN-MAR MON-FRI`).
+The public health endpoint also checks that the scheduler completed a polling
+cycle within the last two minutes; a stale or missing heartbeat marks that
+component unhealthy and degrades the overall service status.
 
 The Server information page at `/server/administration/info` displays the
 running build version, commit and build date, operating system, architecture,
@@ -117,12 +161,14 @@ unavailable.
 ## Tor
 
 `/server/administration/network/tor` is always available to signed-in admins.
-When the Tor executable is absent, the page reports **Stopped** and **Tor is
-not installed**. The status API is available at
-`/api/v1/server/administration/network/tor`; Tor actions return
-`409 TOR_UNAVAILABLE` when no executable is installed. Tor process management,
-configuration updates, hidden-service keys, and vanity-address operations are
-not implemented yet.
+The page reports whether Tor is disabled, unavailable, connecting, or running,
+and displays the onion hostname after bootstrap. The status API is available at
+`/api/v1/server/administration/network/tor`. Tor starts as an app-owned process
+when enabled and a binary is available; requests reach the web handler through
+a dedicated loopback listener that extracts the opaque circuit ID. Manual
+restart, live configuration changes, key import/regeneration, and
+vanity-address operations are not implemented yet. Tor actions return
+`409 TOR_UNAVAILABLE`.
 
 ## Logs
 

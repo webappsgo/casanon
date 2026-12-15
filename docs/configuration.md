@@ -20,12 +20,19 @@ The current file loader reads these keys:
 | `server.daemonize` | Detach on a manual Unix start; defaults to `false` and is ignored for service-manager and container starts |
 | `server.baseurl` | URL path prefix; defaults to `/` |
 | `server.admin_path` | Protected administration route segment; defaults to `administration` |
+| `healthz.root.enabled` | Mount `/healthz` as a direct alias to `/server/healthz`; defaults to `false` |
 | `data.dir` | Data directory |
 | `cache.dir` | Cache directory |
 | `log.dir` | Log directory |
 | `log.access.type` | Access log layout: `apache`, `nginx`, `json`, or `custom`; defaults to `apache` |
 | `log.access.file` | Access log filename inside `log.dir`; defaults to `access.log` |
 | `log.custom` | Custom access log format when `log.access.type` is `custom` |
+| `tor.enabled` | Start the hidden service when Tor is available; defaults to `true`. Health reports Tor as disabled when the binary is unavailable |
+| `tor.binary` | Tor executable path; empty selects automatic detection |
+| `tor.contact_email` | Optional contact address shown on Tor responses |
+| `tor.expose` | Whether the onion address may appear in autodiscovery; defaults to `false` |
+| `tor.use_network` | Whether app-owned outbound requests use Tor; defaults to `false` |
+| `tor.allow_user_preference` | Whether users may override the outbound Tor preference; defaults to `true` |
 | `backup.dir` | Backup directory |
 | `proxy.trusted` | Additional trusted proxy IP addresses, CIDR ranges, or DNS names; defaults to an empty list |
 | `proxy.ip_header` | `auto` or any HTTP token header name up to 64 characters; defaults to `auto` |
@@ -41,6 +48,26 @@ The current file loader reads these keys:
 | `scheduler.<task>.retry_on_fail` | Whether to retry failures; the default is task-specific (`true` for GeoIP, blocklist, and CVE updates) |
 | `scheduler.<task>.retry_delay` | Delay before the first retry; defaults to `1h` for GeoIP/blocklist and `5m` for CVE and other tasks |
 | `scheduler.<task>.timeout` | Maximum duration of one task attempt; defaults to `1h` |
+| `web.robots.allow` | Paths emitted as `Allow` rules in `/robots.txt`; defaults to `/` and `/api` |
+| `web.robots.deny` | Paths emitted as `Disallow` rules; defaults to `/server/{admin_path}` |
+| `web.cors` | CORS policy: `*` allows all origins without credentials; a comma-separated list can include origins, `fqdn`, or `remote` and adds HTTPS `DOMAIN` entries plus trusted-proxy-learned origins; an empty string disables CORS headers |
+| `page.help.content` | Optional Markdown content for `/server/help`; an empty value uses the built-in Help content |
+| `page.help.mcp` | Markdown project section for MCP help; first-run `server.yml` includes the Casanon default, and older configs without a value use the generated section |
+
+Set `DOMAIN` to a comma-separated list of public hostnames when generated
+absolute URLs need a configured host. A trusted proxy's validated forwarded
+host takes precedence. A direct request host is used only when it matches an
+explicit `DOMAIN` entry; otherwise URL generation falls back to the first
+configured domain, so an untrusted `Host` value cannot control generated links.
+
+Tor settings load from the layered configuration files. When enabled and a Tor
+binary is available, the server starts its own process and stores the v3
+hidden-service identity under `data.dir/tor/site`. `tor.expose` enables the onion field in
+autodiscovery and `Onion-Location` on top-level clearnet HTML navigations.
+`tor.use_network` enables Tor's private SOCKS
+listener, but application outbound clients and user preferences do not yet use
+it. `tor.contact_email` is loaded but is not yet displayed on Tor responses.
+Manual Tor configuration and identity actions are also unfinished.
 
 Access requests are written to the private `log.access.file` under `log.dir`.
 The server supports Apache Combined, Nginx Common, JSON Lines, and custom
@@ -104,6 +131,13 @@ Schedules support standard five-field cron expressions and `@every` intervals
 of at least 10 seconds. Schedule edits made in the authenticated admin page or
 API are persisted in `server.db` and loaded at startup. Other AI.md scheduled
 tasks and live reload of configuration files are not implemented yet.
+
+`/robots.txt` treats all crawlers, including AI crawlers, the same. It writes
+the configured `Allow` and `Disallow` rules and includes the absolute
+`/sitemap.xml` URL only when the request origin resolves safely. The sitemap
+contains public content pages and API documentation allowed by those rules;
+it never lists API endpoints or administration paths. It returns `503` when
+the origin is unresolved.
 
 Other settings described in AI.md are not implemented yet. The current
 `secrets.yml` contains the generated operator token at `server.token`. It is

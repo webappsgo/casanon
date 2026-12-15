@@ -55,8 +55,11 @@ I2P, DNS, proxy, routing, and bandwidth contracts in [SPEC.md](SPEC.md).
 ## API
 
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
-specified by RFC 8484. The broader API inventory is maintained in
-[IDEA.md](IDEA.md); implementation behavior follows [AI.md](AI.md).
+specified by RFC 8484. The wire-format handler and overlay-aware resolver core
+are implemented, but runtime resolver backends are not connected yet, so the
+endpoint currently returns `503 Service Unavailable`. The broader API
+inventory is maintained in [IDEA.md](IDEA.md); implementation behavior
+follows [AI.md](AI.md).
 
 ## Development
 

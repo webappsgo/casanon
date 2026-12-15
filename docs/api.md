@@ -4,10 +4,11 @@ The current API version is `v1`.
 
 | Method | Path | Response |
 |--------|------|----------|
-| GET | `/api/v1/server/healthz` | Health JSON; `200` when degraded, `503` when a critical component is unhealthy; degraded reasons include malformed operator tokens or unreadable secrets |
+| GET | `/api/v1/server/healthz` | Health JSON; `200` when degraded, `503` when a critical component is unhealthy; database health is cached from two-second read/write probes on a 30-second scheduler interval; scheduler health requires a heartbeat within two minutes; Tor's component check appears only when a provider is installed; degraded reasons include malformed operator tokens or unreadable secrets |
 | GET | `/api/v1/server/healthz.txt` | Flat health text |
 | GET | `/api/healthz` | Unversioned health JSON alias |
 | GET | `/server/healthz` | Browser health page or negotiated text |
+| GET | `/healthz` | Optional direct alias to `/server/healthz` when `healthz.root.enabled: true` |
 | GET | `/api/v1` | API discovery response |
 | GET | `/api/v1/server/swagger` | OpenAPI JSON |
 | GET | `/api/swagger` | OpenAPI JSON alias |
@@ -15,7 +16,11 @@ The current API version is `v1`.
 | POST | `/api/v1/server/graphql` | Prototype response; query validation and resolution are incomplete |
 | GET | `/api/graphql` | GraphQL prototype alias |
 | POST | `/api/graphql` | GraphQL prototype alias |
-| GET | `/api/autodiscover` | Public project name and version |
+| GET | `/api/autodiscover` | Public project/API/CLI metadata; the onion address is present only when Tor is running and `tor.expose` is enabled |
+| GET | `/api/v1/server/help` | Public Help page content as Markdown and registered Help pages |
+| GET | `/api/v1/server/help/mcp` | MCP connection details, resolved endpoint URLs, read-scoped tools, and the project section |
+| POST | `/api/v1/server/mcp`, `/api/mcp`, `/mcp` | MCP Streamable HTTP endpoint; Bearer token required |
+| GET | `/.well-known/llms.txt`, `/llms.txt` | Generated AI discovery document from public and authenticated API routes |
 | POST | `/server/consent` | Browser form action for accept, decline, or granular consent save; same-origin and CSRF protected |
 | POST | `/server/preferences` | Browser form action for theme and consent settings, including the preference reset action |
 | GET | `/server/preferences/sync` | Server-rendered export and import page; also negotiates text/plain and JSON |
@@ -25,11 +30,24 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync` | Current preferences plus an absolute import URL and portable short code |
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
+| GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/network` | Update listener and trusted-proxy settings; invalid values return `422`, and address or port changes report that a restart is required |
 | GET | `/api/v1/server/administration/settings` | Read the six core process settings and their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update those settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
+| GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/network/tor` | Tor configuration action; currently returns `409 TOR_UNAVAILABLE` |
+| POST | `/api/v1/server/administration/network/tor/validate` | Validate a Tor configuration; currently returns `409 TOR_UNAVAILABLE` |
+| POST | `/api/v1/server/administration/network/tor/regenerate` | Regenerate Tor service identity; currently returns `409 TOR_UNAVAILABLE` |
+| POST | `/api/v1/server/administration/network/tor/restart` | Restart managed Tor; currently returns `409 TOR_UNAVAILABLE` |
+| GET | `/api/v1/server/administration/network/tor/vanity` | Read vanity-address generation status; administrator Bearer token required |
+| POST, DELETE | `/api/v1/server/administration/network/tor/vanity` | Start or cancel vanity-address generation; currently returns `409 TOR_UNAVAILABLE` |
+| POST | `/api/v1/server/administration/network/tor/vanity/apply` | Apply a generated vanity address; currently returns `409 TOR_UNAVAILABLE` |
+| POST | `/api/v1/server/administration/network/tor/import` | Import Tor service configuration; currently returns `409 TOR_UNAVAILABLE` |
 | GET | `/api/v1/server/administration/security/tokens` | List the authenticated administrator's token metadata; raw values are never returned |
 | POST | `/api/v1/server/administration/security/tokens/{id}/rotate` | Replace a token value while preserving its settings; returns the new raw value once |
 | DELETE | `/api/v1/server/administration/security/tokens/{id}` | Revoke one of the authenticated administrator's tokens |
+| GET | `/api/v1/server/administration/{username}/profile/token` | Read the authenticated administrator's masked profile-token metadata; returns `404` if none exists |
+| POST | `/api/v1/server/administration/{username}/profile/token` | Create or rotate the profile token after current-password reauthentication; returns the raw token once |
 | GET | `/api/v1/server/administration/scheduler` | Scheduler task list; administrator Bearer token required |
 | GET | `/api/v1/server/administration/scheduler/{id}` | Scheduler task details; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/scheduler/{id}` | Update `schedule` and/or `enabled`; validates cron/interval syntax and required-task constraints |
@@ -39,7 +57,24 @@ The current API version is `v1`.
 | GET | `/api/v1/server/administration/scheduler/{id}/history` | Paginated task history (`page`, `limit`; maximum limit 100) |
 | GET | `/api/v1/server/administration/{username}/preferences` | Read the authenticated administrator's five appearance preferences |
 | PATCH | `/api/v1/server/administration/{username}/preferences` | Partially update `theme`, `font_size`, `reduce_motion`, `date_format`, or `time_format` |
-| GET, POST | `/dns-query` | Not implemented yet |
+| GET | `/api/v1/server/administration/logs` | List available administrator log files; administrator Bearer token required |
+| GET | `/api/v1/server/administration/logs/{type}` | Read a filtered, paginated log; administrator Bearer token required |
+| GET | `/api/v1/server/administration/logs/{type}/download` | Download a log; administrator Bearer token required |
+| DELETE | `/api/v1/server/administration/logs/{type}` | Clear a supported log; the audit log is append-only and cannot be cleared |
+| GET | `/api/v1/server/administration/web/robots` | Read crawler allow and deny rules; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/web/robots` | Update crawler rules; changes take effect immediately |
+| GET | `/api/v1/server/administration/web/robots/preview` | Preview the generated `robots.txt`; administrator Bearer token required |
+| GET | `/api/v1/server/administration/web` | Read CORS settings, root health alias state, and generated well-known resource metadata; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/web` | Update `web.cors` and/or `healthz.root.enabled`; changes apply immediately |
+
+The single `web.cors` policy applies to every route, including APIs. Its default
+`*` allows all origins without credentials; an origin list is additive with
+`DOMAIN` HTTPS origins and trusted-proxy-learned origins. An empty value disables
+CORS headers. Preflight requests receive `204 No Content` and the configured
+allow headers, methods, and 24-hour max age.
+| GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
+| POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
+| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Custom access logs redact the GET query payload. Returns `503` until overlay-aware resolver backends are wired into the running app. |
 
 Scheduler API routes require an active administrator API token in the
 `Authorization: Bearer …` header. Scheduler settings also have a
@@ -53,12 +88,14 @@ unknown fields with `400`, and rejects invalid values with `422`. The matching
 server-rendered form is available only to the signed-in administrator at
 `/server/administration/{username}/preferences` and requires CSRF protection.
 
-Administrator token API routes also require a Bearer token. Token creation is
-available in the authenticated admin page. Token hashes and display metadata
-are stored; the raw value is shown only by successful create and rotate page or
-API responses. A `read` token cannot make write requests, a `read-write` token
-cannot make DELETE requests, and rotation or revocation requires `global`
-scope. Listing returns only the caller's own token metadata.
+Administrator token API routes accept an administrator Bearer token or the
+operator token from `secrets.yml`. Token creation is available in the signed-in
+administrator's profile page and through the profile-token API after
+current-password reauthentication. Token hashes and display metadata are
+stored; the raw value is shown only by successful create and rotate responses.
+A `read` token cannot make write requests, a `read-write` token cannot make
+delete requests or administrator actions, and rotation or revocation requires
+`global` scope. Listing returns only the caller's own token metadata.
 
 The Server Settings API accepts nested `server` keys for `address`, `port`,
 `mode`, `fqdn`, `daemonize`, and `pid`. It persists each changed value to the
@@ -66,6 +103,20 @@ configuration file that supplies it, or returns `503` when that file cannot be
 updated. Successful updates report whether a restart is required. The current
 listener supports one HTTP port; dual HTTP/HTTPS ports and TLS are not
 implemented.
+
+The MCP endpoint accepts JSON-RPC 2.0 over HTTP `POST` and requires a valid
+administrator Bearer token. It supports `ping`, `tools/list`, and `tools/call`;
+legacy `initialize` handshakes receive the unsupported-protocol-version error.
+Tool definitions come from the route registry, and calls dispatch in-process
+to registered HTTP handlers. The endpoint validates `Origin`, protocol-version
+and routing headers, keeps no MCP session, and ignores `Mcp-Session-Id`. The
+HTML connection guide is `/server/help/mcp`; the JSON guide is
+`/api/v1/server/help/mcp`. The public Help API is `/api/v1/server/help`.
+Administrator help settings are available at
+`/api/v1/server/administration/pages/help` and on the signed-in
+`/server/administration/pages/help` page. The discovery document is served at
+both `/.well-known/llms.txt` and `/llms.txt`; its endpoint list comes from
+public routes marked for discovery and omits setup-token operations.
 
 The Network API is rooted at `/api/v1/server/administration/network` and uses
 an active administrator Bearer token. `GET` returns listener, TLS, trusted
@@ -81,9 +132,11 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available, but the gateway listeners and most authentication, admin, metrics,
-and configuration APIs from AI.md remain unimplemented. The core Server
-Settings and Network APIs listed above are available.
+available, but the DNS, HTTP proxy, SOCKS, I2P listeners and most
+authentication, admin, metrics, and configuration APIs from AI.md remain
+unimplemented. The managed Tor hidden service starts when enabled and a Tor
+binary is available. The core Server Settings and Network APIs listed above
+are available.
 
 The Help page links to the Swagger UI and GraphQL documentation. The OpenAPI
 JSON remains at `/api/v1/server/swagger` and currently documents health,
@@ -91,7 +144,8 @@ DNS-over-HTTPS, and the authenticated Network overview/update operations. The
 Network operations use the active administrator Bearer token shown in the
 OpenAPI security scheme. Gateway service instructions on the
 public pages describe intended product behavior; the DNS, HTTP proxy, SOCKS,
-Tor, and I2P listeners are not available in this build.
+and I2P listeners are not available in this build. Tor process status is
+reported by health and Network responses.
 
 The browser consent and preference-save forms require a same-origin request
 and a short-lived CSRF cookie/token pair. Consent responses set a one-year

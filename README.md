@@ -26,8 +26,9 @@ at `/dns-query`. Clearnet queries use the host's configured DNS servers;
 - A public web interface with an authenticated administration area.
 
 DNS-over-TLS, overlay DNS, HTTP proxy, and SOCKS are not yet available for
-public operation. The available DNS listeners do not yet have source-range
-controls.
+public operation. The UDP/TCP listener defaults to `53` and can be changed with
+`dns.port` or the `DNS_PORT` environment variable. DNS source-range controls are
+not yet implemented.
 See [IDEA.md](IDEA.md) for product scope and [SPEC.md](SPEC.md) for the
 project-specific technical contracts. [AI.md](AI.md) defines the required
 implementation behavior.

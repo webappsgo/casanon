@@ -191,6 +191,16 @@ and take effect immediately after a successful save.
 
 ## DNS forwarding
 
+| Setting | Default | Description |
+| --- | --- | --- |
+| `dns.enabled` | `true` | Enables the raw DNS UDP/TCP listener. |
+| `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
+| `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
+
+`DNS_PORT` overrides `dns.port` on every start. Address, enabled state, and port
+changes require a restart. UDP/TCP listeners are disabled with
+`dns.enabled: false`; the HTTPS `/dns-query` endpoint remains available.
+
 The DNS-over-HTTPS endpoint at `/dns-query` and the UDP/TCP listeners on port
 53 forward clearnet DNS wire messages to the operating system's configured DNS
 servers. The UDP/TCP listeners bind to the configured server address. On Unix systems, those

@@ -13,8 +13,9 @@ This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
 active implementation. The public pages, health endpoints, and initial
 administrator setup are available; network gateway features are not ready for
-public operation. DNS is available over UDP and TCP on port 53, and over HTTPS
-at `/dns-query`. Clearnet queries use the host's configured DNS servers;
+public operation. DNS is available over UDP and TCP on port 53 and at the DoH
+endpoint `/dns-query`; serve DoH over HTTPS through a trusted TLS-terminating
+reverse proxy. Clearnet queries use the host's configured DNS servers;
 `.onion` and `.i2p` queries return SERVFAIL until overlay resolvers are wired.
 
 ## Product scope

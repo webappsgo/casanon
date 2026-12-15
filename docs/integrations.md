@@ -29,10 +29,12 @@ returns DNS wire-format responses. The resolver core routes clearnet, `.onion`,
 and `.i2p` questions through separate backends and has no direct-clearnet
 fallback. The app forwards clearnet queries to the system-configured DNS
 servers, retrying configured servers and using TCP when a UDP response is
-truncated. The server exposes this resolver over HTTPS, UDP, and TCP; UDP/TCP
-bind to port 53 on the configured server address. `.onion` and `.i2p` queries
-currently return DNS SERVFAIL because their overlay resolver adapters are not
-wired; DoT, source-range controls, and cache are also unfinished.
+truncated. The server exposes this resolver at `/dns-query` and over UDP/TCP;
+UDP/TCP bind to `dns.address` and port 53 by default. Built-in TLS is not
+implemented, so serve `/dns-query` over HTTPS through a trusted TLS-terminating
+reverse proxy. `.onion` and `.i2p` queries currently return DNS SERVFAIL
+because their overlay resolver adapters are not wired; DoT, source-range
+controls, and cache are also unfinished.
 
 The HTTP forward-proxy core and SOCKS5 CONNECT handler are reusable
 components in `src/proxy`. The SOCKS5 handler negotiates no-auth sessions,

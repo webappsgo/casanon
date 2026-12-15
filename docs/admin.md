@@ -124,13 +124,13 @@ tokens. The built-in operator token is accepted by administrator APIs.
 
 ## Network
 
-`/server/administration/network` displays the active listener and current TLS,
-Tor, and I2P status, and provides a session- and CSRF-protected form for
-listener address/port and trusted-proxy settings. Proxy entries accept IPs or
-CIDRs, one per line. `proxy.ip_header` accepts `auto` or any HTTP token header
-name up to 64 characters. Only requests received from a trusted proxy can use
-the configured client IP header. Proxy changes apply immediately; listener
-address and port changes require a restart. The Bearer-token API is at
+`/server/administration/network` displays the active web and DNS listeners and
+current TLS, Tor, and I2P status. Its session- and CSRF-protected form edits
+listener addresses and ports, DNS enablement, and trusted-proxy settings.
+Proxy entries accept IPs or CIDRs, one per line. `proxy.ip_header` accepts
+`auto` or any HTTP token header name up to 64 characters. Only requests
+received from a trusted proxy can use the configured client IP header. Proxy
+changes apply immediately; listener changes require a restart. The Bearer-token API is at
 `/api/v1/server/administration/network`.
 
 ## Scheduler

@@ -31,7 +31,7 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
-| PATCH | `/api/v1/server/administration/network` | Update listener and trusted-proxy settings; invalid values return `422`, and address or port changes report that a restart is required |
+| PATCH | `/api/v1/server/administration/network` | Update web/DNS listener and trusted-proxy settings; invalid values return `422`, and listener address/port or DNS enablement changes report that a restart is required |
 | GET | `/api/v1/server/administration/settings` | Read the six core process settings and their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update those settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
@@ -124,7 +124,7 @@ proxy, Tor, and I2P status. `PATCH` accepts `address`, `port`, and
 `trusted_proxies`; the latter has optional `additional` (up to 256 IP/CIDR
 entries, replacing the list) and `client_ip_header` (`auto` or an HTTP token
 header name up to 64 characters). Trusted proxy changes apply immediately.
-Address or port changes set `restart_required` in the successful response.
+Listener address/port and DNS enablement changes set `restart_required` in the successful response.
 Invalid proxy entries return `422` and identify their array index. The
 session-authenticated page and CSRF-protected form are at
 `/server/administration/network`.

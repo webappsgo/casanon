@@ -74,7 +74,7 @@ CORS headers. Preflight requests receive `204 No Content` and the configured
 allow headers, methods, and 24-hour max age.
 | GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
 | POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
-| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Custom access logs redact the GET query payload. Returns `503` until overlay-aware resolver backends are wired into the running app. |
+| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Clearnet queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolvers are wired. Custom access logs redact the GET query payload. |
 
 Scheduler API routes require an active administrator API token in the
 `Authorization: Bearer …` header. Scheduler settings also have a
@@ -132,7 +132,7 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available, but the DNS, HTTP proxy, SOCKS, I2P listeners and most
+available, but DNS-over-TLS, HTTP proxy, SOCKS, I2P listeners and most
 authentication, admin, metrics, and configuration APIs from AI.md remain
 unimplemented. The managed Tor hidden service starts when enabled and a Tor
 binary is available. The core Server Settings and Network APIs listed above
@@ -143,8 +143,9 @@ JSON remains at `/api/v1/server/swagger` and currently documents health,
 DNS-over-HTTPS, and the authenticated Network overview/update operations. The
 Network operations use the active administrator Bearer token shown in the
 OpenAPI security scheme. Gateway service instructions on the
-public pages describe intended product behavior; the DNS, HTTP proxy, SOCKS,
-and I2P listeners are not available in this build. Tor process status is
+public pages describe intended product behavior; clearnet DNS forwarding is
+wired over HTTPS, UDP, and TCP. Overlay DNS, DoT, HTTP proxy, SOCKS, and I2P
+listeners are not available in this build. Tor process status is
 reported by health and Network responses.
 
 The browser consent and preference-save forms require a same-origin request

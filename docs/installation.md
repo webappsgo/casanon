@@ -32,12 +32,12 @@ seconds for Tor health. If the runner has no outbound network, it accepts
 required.
 
 The managed Tor hidden service starts when enabled and its executable is
-available. Public DNS, HTTP proxy, SOCKS, and I2P runtime services are not
-implemented yet. Do not expose these images as a complete public gateway. The
-Compose files describe the intended deployment ports and must not be treated
-as proof that those listeners work. PostgreSQL and Valkey integration is also
-not yet implemented by the application, so the all-in-one image is packaging
-work and is not ready for production deployment.
+available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
+resolver. Overlay DNS, DNS-over-TLS, HTTP proxy, SOCKS, and I2P runtime services
+remain unfinished, and DNS source-range restrictions are not available. Do not
+expose these images as a complete public gateway. PostgreSQL and Valkey
+integration is also not yet implemented by the application, so the all-in-one
+image is not ready for production deployment.
 
 ## Operating-system services
 

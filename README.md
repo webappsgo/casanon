@@ -13,7 +13,9 @@ This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
 active implementation. The public pages, health endpoints, and initial
 administrator setup are available; network gateway features are not ready for
-public operation.
+public operation. DNS is available over UDP and TCP on port 53, and over HTTPS
+at `/dns-query`. Clearnet queries use the host's configured DNS servers;
+`.onion` and `.i2p` queries return SERVFAIL until overlay resolvers are wired.
 
 ## Product scope
 
@@ -23,7 +25,9 @@ public operation.
 - A shared aggregate bandwidth cap with configurable accounting periods.
 - A public web interface with an authenticated administration area.
 
-The network services listed above are not yet available for public operation.
+DNS-over-TLS, overlay DNS, HTTP proxy, and SOCKS are not yet available for
+public operation. The available DNS listeners do not yet have source-range
+controls.
 See [IDEA.md](IDEA.md) for product scope and [SPEC.md](SPEC.md) for the
 project-specific technical contracts. [AI.md](AI.md) defines the required
 implementation behavior.
@@ -55,11 +59,11 @@ I2P, DNS, proxy, routing, and bandwidth contracts in [SPEC.md](SPEC.md).
 ## API
 
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
-specified by RFC 8484. The wire-format handler and overlay-aware resolver core
-are implemented, but runtime resolver backends are not connected yet, so the
-endpoint currently returns `503 Service Unavailable`. The broader API
-inventory is maintained in [IDEA.md](IDEA.md); implementation behavior
-follows [AI.md](AI.md).
+specified by RFC 8484. Clearnet queries are forwarded to system-configured DNS
+servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolver
+backends are connected. UDP and TCP are also available on port 53. DoT remains
+unfinished. The broader API inventory is maintained in [IDEA.md](IDEA.md);
+implementation behavior follows [AI.md](AI.md).
 
 ## Development
 

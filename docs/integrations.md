@@ -25,10 +25,14 @@ valid administrator Bearer tokens according to their scopes. It supports
 accept the legacy `initialize` handshake. Connection help is available from
 `/server/help/mcp` and `/api/v1/server/help/mcp`. The DNS-over-HTTPS handler
 accepts GET base64url queries and POST `application/dns-message` requests, and
-returns DNS wire-format responses. The transport-neutral resolver core routes
-clearnet, `.onion`, and `.i2p` questions through injected backends and has no
-direct-clearnet fallback. The app does not yet configure those backends, so
-`/dns-query` currently returns `503 Service Unavailable` at runtime.
+returns DNS wire-format responses. The resolver core routes clearnet, `.onion`,
+and `.i2p` questions through separate backends and has no direct-clearnet
+fallback. The app forwards clearnet queries to the system-configured DNS
+servers, retrying configured servers and using TCP when a UDP response is
+truncated. The server exposes this resolver over HTTPS, UDP, and TCP; UDP/TCP
+bind to port 53 on the configured server address. `.onion` and `.i2p` queries
+currently return DNS SERVFAIL because their overlay resolver adapters are not
+wired; DoT, source-range controls, and cache are also unfinished.
 
 The HTTP forward-proxy core and SOCKS5 CONNECT handler are reusable
 components in `src/proxy`. The SOCKS5 handler negotiates no-auth sessions,

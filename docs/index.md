@@ -3,10 +3,10 @@
 Casanon is a self-hosted gateway for Tor, I2P, and clearnet destinations. The
 current server includes server-rendered home, about, privacy, terms, help, and
 preferences pages, health endpoints, OpenAPI discovery, initial administrator
-setup, a command-line health client, and an optional managed Tor hidden
-service. Public DNS, HTTP proxy, SOCKS, I2P, and the remaining administration
-workflows described in the product specification are not yet available for
-production use.
+setup, a command-line health client, an optional managed Tor hidden service, and
+clearnet DNS forwarding through the system resolver over HTTPS, UDP, and TCP.
+DNS-over-TLS, overlay DNS, HTTP proxy, SOCKS, I2P, and many administration
+workflows described in the product specification remain unfinished.
 
 ## Documentation
 
@@ -36,6 +36,8 @@ through the MCP endpoint at `/mcp`.
 The homepage sections follow the product facts in `IDEA.md`. The public About,
 Privacy, Terms, and Help pages describe the product and current web behavior.
 The managed Tor hidden service starts when `tor.enabled` is true and a Tor
-binary is available. DNS, HTTP proxy, SOCKS, and I2P runtime services are not
-available in this build. The Privacy page does not yet load deployment-specific retention,
+binary is available. Clearnet DNS-over-HTTPS uses the host's configured DNS
+servers; UDP/TCP listeners use port 53, while DoT and overlay DNS remain
+unfinished. HTTP proxy, SOCKS, and I2P runtime services are also unfinished. The Privacy page
+does not yet load deployment-specific retention,
 sharing, or sale settings, so it is not a complete instance privacy notice.

@@ -189,6 +189,19 @@ single-value header must overwrite it rather than pass through client input.
 Both proxy settings are available on the authenticated Server Settings page
 and take effect immediately after a successful save.
 
+## DNS forwarding
+
+The DNS-over-HTTPS endpoint at `/dns-query` and the UDP/TCP listeners on port
+53 forward clearnet DNS wire messages to the operating system's configured DNS
+servers. The UDP/TCP listeners bind to the configured server address. On Unix systems, those
+servers come from `/etc/resolv.conf`; on Windows, they come from the configured
+network interfaces. Casanon tries each configured server and retries over TCP
+when a UDP reply is truncated. There is no separate upstream setting in
+`server.yml`. `.onion` and `.i2p` queries return DNS SERVFAIL until their
+overlay resolvers are implemented. DNS-over-TLS is not yet available. Listener
+source-range controls and a separate DNS bind-address setting are also
+unfinished.
+
 ## Paths
 
 Use `--config`, `--data`, `--cache`, `--log`, and `--backup` to override their

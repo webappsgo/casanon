@@ -1,18 +1,21 @@
 # Casanon
 
-[![License: WTFPL](https://img.shields.io/badge/license-WTFPL-blue.svg)](LICENSE.md)
+[![License](https://img.shields.io/github/license/webappsgo/casanon)](LICENSE.md)
 
 ## About
 
-Casanon is a project specification for a self-hosted anonymity gateway. It
-defines public DNS, HTTP proxy, and SOCKS services for Tor, I2P, and clearnet
-destinations, along with independently configurable Tor client, bridge, relay,
-and exit-relay roles.
+Casanon is a self-hosted anonymity gateway in active development. Its product
+specification defines public DNS, HTTP proxy, and SOCKS services for Tor, I2P,
+and clearnet destinations, along with independently configurable Tor client,
+bridge, relay, and exit-relay roles.
 
-This repository contains the product and implementation specifications. It
-does not currently contain a runnable server, client, or deployment artifacts.
+This repository contains the Casanon server and companion command-line client,
+along with the product and implementation specifications. Casanon is under
+active implementation. The public pages, health endpoints, and initial
+administrator setup are available; network gateway features are not ready for
+public operation.
 
-## Features
+## Product scope
 
 - Public DNS, HTTP proxy, and SOCKS gateway services with configurable source
   address restrictions.
@@ -20,20 +23,29 @@ does not currently contain a runnable server, client, or deployment artifacts.
 - A shared aggregate bandwidth cap with configurable accounting periods.
 - A public web interface with an authenticated administration area.
 
+The network services listed above are not yet available for public operation.
 See [IDEA.md](IDEA.md) for product scope and [SPEC.md](SPEC.md) for the
-project-specific technical contracts. [AI.md](AI.md) defines the implementation
-baseline for a future implementation.
+project-specific technical contracts. [AI.md](AI.md) defines the required
+implementation behavior.
 
 ## Production
 
-There is no runnable release or deployment artifact in this repository yet.
-Production installation instructions will be added when the server is
-implemented and packaged.
+Builds use the Docker-only Go toolchain in `casjaysdev/go:latest`. Run
+`make build` for local-platform and cross-platform debug binaries. Build output
+and caches are stored under the project-scoped temporary directory described
+by the Makefile.
+
+The repository includes standard, development, and all-in-one Docker image
+definitions under `docker/`. Gateway listeners and PostgreSQL/Valkey
+application integration remain incomplete, so these images are not ready to
+operate as a public gateway. See [installation](docs/installation.md) for the
+current deployment status.
 
 ## Client
 
-A companion command-line client is in the product scope, but no client binary
-or installation package is currently provided here.
+The companion command-line client is built as `casanon-cli` from
+`src/client`. It currently provides health checks; persistent client
+configuration and the complete command set are not implemented yet.
 
 ## Configuration
 
@@ -48,9 +60,10 @@ specified by RFC 8484. The broader API inventory is maintained in
 
 ## Development
 
-This repository is a documentation and specification set, not an executable
-codebase. Review [IDEA.md](IDEA.md) for the product definition and [SPEC.md](SPEC.md)
-for project-specific technical contracts before implementing the project.
+The server and client are Go applications under `src/`. Use `make test` for
+the Docker-isolated test and lint gate. Review [IDEA.md](IDEA.md) for the
+product definition, [SPEC.md](SPEC.md) for project-specific technical
+contracts, and [AI.md](AI.md) for the required implementation behavior.
 
 ## Disclaimer
 
@@ -69,4 +82,4 @@ This software is provided "as is" without warranty of any kind. Use at your own 
 
 ## License
 
-Licensed under the [WTFPL](LICENSE.md).
+Licensed under the [MIT License](LICENSE.md).

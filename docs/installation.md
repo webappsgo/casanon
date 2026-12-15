@@ -1,0 +1,45 @@
+# Installation
+
+## Build locally
+
+Docker and Make are required. The Go toolchain runs in the maintained
+`casjaysdev/go:latest` container; the project binaries are not run on the host.
+
+```bash
+make build
+```
+
+Debug binaries for the supported platforms are written outside the checkout to
+the project-scoped temporary directory selected by the Makefile. This build is
+not a production release.
+
+## Container images
+
+`docker/Dockerfile` builds the standard image and `docker/Dockerfile.dev`
+builds the development image. `make docker` builds the standard image for the
+host platform. Compose definitions are in `docker/docker-compose.yml` and
+`docker/docker-compose.dev.yml`.
+
+The `docker/Dockerfile.aio` image bundles PostgreSQL and Valkey alongside the
+application, with its Compose definition in `docker/all-in-one.yml`. The image
+stores database credentials under `./volumes/data/db/postgres/` with
+owner-only permissions. Standard and all-in-one image health checks require
+the application health command to report healthy before they become healthy.
+`make docker` and CI run `tests/image_contract.sh` after an image build. It
+checks for `bash`, `curl`, `tor`, `i2pd`, and `tini`, then waits up to 180
+seconds for Tor health. If the runner has no outbound network, it accepts
+`starting` or `unavailable`; set `REQUIRE_OVERLAY=1` when a Tor bootstrap is
+required.
+
+The public DNS, HTTP proxy, SOCKS, Tor, and I2P runtime services are not
+implemented yet. Do not expose these images as a public gateway. The Compose
+files describe the intended deployment ports and must not be treated as proof
+that those listeners work. PostgreSQL and Valkey integration is also not yet
+implemented by the application, so the all-in-one image is packaging work and
+is not ready for production deployment.
+
+## Operating-system services
+
+Systemd and OpenRC installation is not implemented yet. The server's
+`--service` option currently provides command help only; it does not install or
+control an operating-system service.

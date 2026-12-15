@@ -59,7 +59,7 @@ the project-specific agent contract described by AI.md.
 
 ### Homepage
 
-- **Title:** Casanon.
+- **Title:** Gateway access.
 - **Description:** A public anonymity gateway for Tor, I2P, and clearnet access.
 - **Actions:** None.
 - **Sections:**
@@ -237,3 +237,9 @@ publicly reachable and require the authentication defined by AI.md PART 17.
 | GET, POST | `/dns-query` | No user authentication; DNS source-range restrictions apply when configured | Resolve DNS questions over HTTPS using RFC 8484 | GET accepts an encoded DNS message in the `dns` query parameter; POST accepts a DNS message body. Both return a DNS message response. |
 
 Other HTTP API routes are defined by AI.md.
+
+### Page routes
+
+| Method | Path | Page or action | Auth | Purpose | Form fields / paired API route |
+|--------|------|---------------|------|---------|--------------------------------|
+| GET | `/server/about` | About the gateway | None | Explain the gateway and its privacy model | N/A |

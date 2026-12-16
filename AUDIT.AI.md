@@ -3,33 +3,43 @@
 Started: 2026-12-15
 
 ## Pass 1: Security
-- [x] DNS, HTTP proxy, and SOCKS source-range restrictions load from their respective server YAML keys and apply to each live listener. These settings remain operator-configured in YAML to follow AI.md's exhaustive Network API contract; focused tests cover source enforcement.
-- [ ] The shared aggregate bandwidth cap remains absent. IDEA.md lines 37-43 and SPEC.md “Public access and bandwidth budget” require one hard cap shared across Tor, I2P, DNS, HTTP proxy, and SOCKS traffic.
+
+- [x] Network source allowlists: DNS, HTTP proxy, and SOCKS ranges are parsed and applied to their listeners; focused tests cover enforcement. Changes remain available through YAML where the current AI.md Network API inventory requires it.
+- [ ] TLS and HTTPS: `src/app/app.go` serves the public web handler with a plain TCP listener and does not configure TLS/ACME. This leaves AI.md PART 15 and SPEC.md's public HTTPS DoH contract unimplemented.
+- [ ] Shared transfer cap: no shared accounting enforcement covers Tor, I2P, DNS, HTTP proxy, and SOCKS traffic as required by IDEA.md and SPEC.md. This is a product abuse-control gap, not an AI.md contradiction.
 
 ## Pass 2: Code Quality
-- [ ] The admin route dispatch in `src/server/auth.go` routes several registered sections to a generic unavailable-workflow page. The registered SSL, email, backup, updates, metrics, GeoIP, firewall, notifications, and admin pages do not implement their named workflows.
+
+- [ ] Admin route dispatch: `src/server/auth.go` sends registered sections without dedicated handlers to a generic “workflow is not available” page. Current gaps include SSL, email, backup/restore, updates, metrics settings, GeoIP, firewall, notifications, and admin management; see AI.md PART 17 and feature PARTS 18–23.
 
 ## Pass 3: Logic
-- [ ] DNS UDP/TCP and DoH exist, but DoT and overlay resolvers do not. `runWithStore` binds UDP/TCP, creates a resolver with only a clearnet backend, and serves those transports; `.onion` and `.i2p` queries therefore fail closed. IDEA.md lines 30-33 and SPEC.md “DNS and proxy routing” require all three DNS transports and the corresponding overlay paths.
-- [ ] HTTP proxy and SOCKS5 listeners are wired on ports 3128 and 9050 by default, are independently configurable, enforce source ranges, and report runtime status. Clearnet/onion egress uses managed Tor without direct fallback; `.i2p` fails closed pending I2P egress. IDEA.md lines 34-36 and SPEC.md “DNS and proxy routing” still require I2P routing for both proxy services.
-- [ ] The Tor manager runs only the hidden-service/client role and disables relay ports; no independent bridge, relay, or exit-role config/runtime exists in `src/config`, `src/app`, or `src/tor`. IDEA.md lines 24-28 requires four independent concurrent roles. SPEC.md explicitly overrides AI.md's conflicting app-only Tor rules, so this is a product implementation gap, not an AI.md contradiction.
-- [ ] I2P connectivity and eepsite runtime are absent. There is no I2P provider/process implementation under `src/`; health structs in `src/server/server.go` only expose disabled/unavailable fields. IDEA.md line 29 and AI.md PART 32.2 require the provider and eepsite behavior.
-- [ ] Built-in HTTPS/Let's Encrypt is absent. `src/app/app.go` creates one plain `net.Listener` with `net.Listen("tcp", address)` and serves it with `srv.Serve`; there is no TLS listener, ACME client, certificate manager, or SSL configuration in `src/config`. AI.md PART 15 requires HTTP-01, TLS-ALPN-01, and DNS-01 support.
+
+- [ ] CORS preflight: `src/server/cors.go` always advertises the global `corsAllowMethods` list and answers every preflight with 204 without checking the matched route. Current AI.md PART 16, “CORS Headers,” requires methods registered for that route plus OPTIONS and requires 404/no CORS headers for an unmatched path. The prior template contradiction is resolved by the current AI.md; this is now code drift.
+- [ ] DNS transports and overlay resolution: UDP/TCP DNS and DoH exist, but the app does not bind DoT, and its resolver has no live `.onion` or `.i2p` backend. SPEC.md “DNS and proxy routing” requires DoT on 853 and overlay DNS paths; AI.md PART 32 also defines the overlay requirements.
+- [ ] I2P egress: the app injects an unavailable I2P dialer. HTTP proxy and SOCKS fail closed on `.i2p`, and no I2P provider/eepsite runtime exists. See AI.md PART 32.2 and SPEC.md “Tor roles and I2P” / “DNS and proxy routing.”
+- [ ] Tor roles: runtime manages the Tor client/hidden-service behavior but has no independent bridge, relay, or exit-role configuration/runtime. IDEA.md “Product scope & non-goals” and SPEC.md “Tor roles and I2P” require four independent concurrent Tor roles. SPEC.md explicitly overrides conflicting AI.md restrictions, so this is not an AI.md defect.
+- [ ] Shared cap: Tor, I2P, DNS, HTTP proxy, and SOCKS do not share aggregate ingress/egress accounting or daily/weekly/monthly reset behavior required by SPEC.md “Public access and bandwidth budget.”
 
 ## Pass 4: Documentation and Pages
-- [x] The homepage advertised unavailable services as directly usable and omitted the live proxy listeners. `src/server/page.go` now identifies the available DNS, HTTP proxy, and SOCKS behavior and labels DoT, Tor roles, bandwidth limits, and source-range controls by their current status; `TestHomepageMatchesIDEASectionsAndLinks` asserts the status text.
-- [ ] The ReadTheDocs set does not explain the complete enabled product surface. `docs/installation.md:34-46`, `docs/admin.md:3-6`, and `docs/api.md:132-139` identify gateway, TLS, I2P, metrics, and administration features as unfinished; there are no operator guides for the required DNS/proxy listeners, Tor roles, I2P provider, bandwidth limits, or service lifecycle. AI.md PART 30 requires the docs to cover each enabled public protocol and every operator-facing feature.
+
+- [ ] Operator documentation: current docs describe several unavailable features accurately, but the required complete operator guidance for DNS/DoT, proxy access, Tor roles, I2P, shared bandwidth accounting, TLS, service lifecycle, backup/restore, updates, and notifications remains incomplete. See AI.md PART 30 and the feature-specific parts.
+- [ ] Page conformance: public and admin pages still include incomplete workflows and do not yet meet all AI.md PARTS 16–17 requirements for every required page, action, theme, responsive behavior, accessibility, and localization.
 
 ## Pass 5: Spec Compliance
-- [ ] AI.md PART 21 is only partially implemented. Prometheus, Grafana, and Loki routes, per-service tokens, application/HTTP/runtime/system/database-pool/authentication metrics and configured HTTP histograms exist. Database query/error, cache and scheduler metrics; Loki delivery; full Grafana category coverage; metrics admin settings; and complete tests/docs remain unfinished.
-- [ ] AI.md PART 33 client requirements are not implemented. `src/client/main.go` accepts only `health`; config profiles, credential-source handling, permission checks, and invalidation after 401 are groundwork, while login, required server commands, cluster discovery/failover, self-update, and the interactive TUI/GUI are absent. `docs/cli.md` describes the current limited scope.
-- [ ] The authenticated admin test does not prove each workflow is implemented. `route_exercise_test.go` only rejects 404/405 and panics, so it passes for unavailable-workflow placeholders and does not meet AI.md PART 29's 100% behavior coverage for every endpoint and admin route.
+
+- [ ] Metrics (AI.md PART 21, including “Admin Panel” and “Endpoints”): current routes expose Prometheus, Grafana, and a disabled Loki status response with per-service tokens and basic HTTP/runtime/system/DB-pool/auth metrics. Missing work includes database query/error/busy/write-wait metrics, cache and scheduler metrics, Loki delivery, complete Grafana panels, metrics admin settings/API/token rotation, and full contract tests/docs.
+- [ ] Client (AI.md PART 33): `src/client/main.go` remains health-only. Login, full command coverage, required TUI/GUI behavior, server-command parity, discovery/failover, and self-update remain absent; the current CLI guide documents its limited scope.
+- [ ] Endpoint and admin route integration coverage (AI.md PART 29): `src/server/route_exercise_test.go` only rejects 404/405 and panics, so a 500 response or the generic unavailable-workflow page can pass. It does not prove each endpoint's required status/body/auth behavior or each admin workflow.
+- [ ] Broader AI.md implementation: many runtime, API, configuration, notification, scheduler, GeoIP, backup, update, service, PWA, i18n/accessibility, and security-report requirements remain unimplemented; TODO.AI.md is the current task index. No exhaustive line-by-line compliance pass is complete yet.
 
 ## Pass 6: Code Flow Trace
-- [ ] `runWithStore` wires a clearnet DNS backend only, while the resolver has explicit onion/I2P backend slots. No runtime provider supplies those slots, so overlay queries reach SERVFAIL as documented by `src/server/page.go`.
-- [ ] The client dispatch is a single health request; config-file token handling exists, but login, complete command routing, and cluster failover do not connect it to required server features.
+
+- [ ] DNS resolver wiring: `src/app/app.go` supplies only the system resolver; resolver overlay slots remain unpopulated, so `.onion` and `.i2p` lookups fail closed.
+- [ ] Metrics settings flow: settings keys are loadable, but there is no admin metrics settings workflow to persist/apply the PART 21 controls live.
+- [ ] Client command flow: the client dispatch does not connect the required server feature set because only health is implemented.
 
 ## Completed
-- Rechecked current AI.md, IDEA.md, SPEC.md, source, tests, docs, and the current TODO.AI.md. The earlier audit claim that no public DNS UDP/TCP listener existed was removed: `runWithStore` starts both listeners.
-- Corrected the homepage, Help, admin Network page, README, and operator docs to describe the live DNS, HTTP proxy, and SOCKS listeners and their current routing limits. The HTTP proxy access middleware writes to the configured access log.
-- The checkout remains on `main`. Wrapped focused tests for the affected proxy, config, server, storage, and app packages pass, including listener startup/shutdown, source filtering, fail-closed routing, metrics authentication/histograms, and metrics configuration. Full project gates have not yet run.
+
+- DNS, HTTP proxy, and SOCKS source-range filtering and current listener behavior were reviewed against the current specs.
+- Current AI.md changes clarify the CORS preflight contract and token/passkey transport distinctions. No internal AI.md contradiction was confirmed during this audit pass; do not add these resolved contract edits to the parent TODO.SERVER.md.
+- The primary session reports `make test` passed (including the basic Docker binary suite), the eight-platform `make build` passed, strict MkDocs build passed with output outside the checkout, the workflow pin policy passed, and `make docker` plus its standard-image contract passed with healthy Tor status. The 100% endpoint/admin-workflow and browser/Incus tiers have not been demonstrated.

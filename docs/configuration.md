@@ -146,10 +146,10 @@ The authenticated Server Settings page and its Bearer-token API expose the six
 currently supplies each key (`server.yml` by default, or its overriding
 drop-in) with an atomic private-file replacement. Values overridden by `LISTEN`,
 `PORT`, `MODE`, `--address`, `--port`, `--mode`, or `--daemon` are read-only.
-Listener address/port and daemonize/PID changes require a restart; changing
-`server.mode` through the admin settings page or API applies immediately and
-does not set `restart_required`. The `--maintenance mode` command reports that
-its saved value takes effect at the next start. Proxy settings are managed on
+Listener address/port, mode, and daemonize/PID changes require a restart.
+`server.mode` is saved for the next start and reports `restart_required: true`;
+it does not change the running process mode. The `--maintenance mode` command
+also applies its saved value at the next start. Proxy settings are managed on
 the Network page and API; saves take effect immediately and are resolved again
 from the merged config layers, so an empty or invalid drop-in continues to fall
 back to the lower layer.
@@ -265,13 +265,15 @@ effect immediately after a successful save.
 ports on every start. Address, enabled state, port, and source-range changes
 take effect after restart. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
-application does not yet provide built-in TLS, so configure a trusted reverse
-proxy to serve that endpoint over HTTPS. The DNS source policy applies to DoH,
+application can serve HTTPS and DNS-over-TLS with a valid configured or
+discovered certificate; otherwise configure a trusted reverse proxy to serve
+DoH over HTTPS. The DNS source policy applies to DoH,
 using the resolved client IP only when the HTTP peer is trusted.
 
 The DNS-over-HTTPS endpoint at `/dns-query` and the UDP/TCP listeners (port 53
 by default) forward clearnet DNS wire messages to the operating system's configured DNS
-servers. The UDP/TCP listeners bind to `dns.address`. On Unix systems, system
+servers. The `.onion` and `.i2p` resolver adapters are not wired into the app,
+so those names currently receive SERVFAIL. The UDP/TCP listeners bind to `dns.address`. On Unix systems, system
 DNS servers come from `/etc/resolv.conf`; on Windows, they come from the configured
 network interfaces. Casanon tries each configured server and retries over TCP
 when a UDP reply is truncated. `dns.allowed_sources` supports individual IPs

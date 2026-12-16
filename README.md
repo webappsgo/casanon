@@ -14,32 +14,33 @@ bridge, relay, and exit-relay roles.
 This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
 active implementation. The public pages, health endpoints, initial
-administrator setup, DNS, HTTP proxy, and SOCKS listeners are available;
-overlay resolution and bandwidth limits are not ready for public gateway
-operation. The authenticated admin console manages SMTP settings and
-customizable email templates; email delivery is disabled unless an SMTP relay
-passes its connection check. DNS is available over UDP and TCP on port 53, over DoT on port 853
-when a valid certificate is available, and at the DoH endpoint `/dns-query`.
-HTTPS can use a configured certificate; otherwise serve DoH through a trusted
-TLS-terminating reverse proxy. The SOCKS5 listener uses port 9050 and sends clearnet and onion
-destinations through managed Tor when available, subject to the configured
-SOCKS source ranges. The HTTP proxy listens on port 3128 and applies its own
-source ranges. Both proxy listeners fail closed when Tor egress is unavailable
-and reject `.i2p` destinations until I2P egress is implemented. Clearnet DNS
-queries use the host's configured DNS servers; `.onion` and `.i2p` queries
-return SERVFAIL.
+administrator setup, DNS, HTTP proxy, and SOCKS listeners are available.
+Ordinary DNS queries use the system resolver; overlay DNS resolution and
+aggregate bandwidth enforcement remain unfinished. The authenticated admin
+console manages server, network, email, backup, metrics, scheduler, logs, and
+web settings. Email delivery is disabled unless an SMTP relay passes its
+connection check. DNS is available
+over UDP and TCP on port 53, over DoT on port 853 when a valid certificate is
+available, and at the DoH endpoint `/dns-query`. HTTPS can use a configured
+certificate; otherwise serve DoH through a trusted TLS-terminating reverse
+proxy. The SOCKS5 listener uses port 9050 and the HTTP proxy listens on port
+3128. Both apply their configured source ranges, route clearnet and `.onion`
+destinations through managed Tor, route `.i2p` destinations through the active
+I2P SAM session, and fail closed when the required provider is unavailable.
 
 ## Product scope
 
 - Public DNS, HTTP proxy, and SOCKS gateway services with configurable source
   address restrictions.
-- Tor and I2P routing, including Tor bridge, relay, and exit-relay operation.
-- A shared aggregate bandwidth cap with configurable accounting periods.
+- Tor client and I2P destination routing. Independent Tor bridge, relay, and
+  exit-relay roles are not implemented yet.
+- A planned shared aggregate bandwidth cap with configurable accounting
+  periods; aggregate accounting is not implemented yet.
 - A public web interface with an authenticated administration area.
 
-Overlay DNS, I2P egress, and aggregate bandwidth accounting are not
-implemented, so the gateway is not ready for
-public operation. The UDP/TCP listener defaults to `53` and can be changed with
+Overlay DNS and aggregate bandwidth accounting are not implemented, so the
+gateway is not ready for public operation. The UDP/TCP listener defaults to
+`53` and can be changed with
 `dns.port` or the `DNS_PORT` environment variable. `HTTP_PROXY_PORT` and
 `SOCKS_PORT` override their configured listener ports. Set
 `http_proxy.enabled: false` or `socks.enabled: false` to disable either proxy.
@@ -80,17 +81,27 @@ I2P, DNS, proxy, routing, and bandwidth contracts in [SPEC.md](SPEC.md).
 
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
 specified by RFC 8484. Clearnet queries are forwarded to system-configured DNS
-servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolver
-backends are connected. UDP and TCP are also available on port 53. DoT uses
+servers; `.onion` and `.i2p` queries currently return DNS SERVFAIL because
+overlay resolver backends are not connected. UDP and TCP are also available on port 53. DoT uses
 port 853 when a valid certificate is available. The broader API inventory is maintained in [IDEA.md](IDEA.md);
 implementation behavior follows [AI.md](AI.md).
 
 ## Development
 
 The server and client are Go applications under `src/`. Use `make test` for
-the Docker-isolated test and lint gate. Review [IDEA.md](IDEA.md) for the
-product definition, [SPEC.md](SPEC.md) for project-specific technical
-contracts, and [AI.md](AI.md) for the required implementation behavior.
+the Docker-isolated test and lint gate. `tests/incus.sh` runs the systemd and
+OpenRC integration checks in Incus containers attached to a per-run isolated
+bridge, which it removes during cleanup. The test uses DNS port `5353` through
+a disposable drop-in in the service's ordinary Linux config directory, and
+sets the test server listener to port `8080`. The integration checks use
+bounded readiness waits and poll the latest health response while waiting for
+Tor and I2P bootstrap. I2P polling ends when it becomes healthy or reports
+`unavailable`; `REQUIRE_OVERLAY=1` makes unavailable or timed-out bootstrap a
+failure, while the default permits a skip. Missing-provider checks use
+nonexistent configured binary paths without moving installed packages.
+Review [IDEA.md](IDEA.md) for the product definition, [SPEC.md](SPEC.md) for
+project-specific technical contracts, and [AI.md](AI.md) for the required
+implementation behavior.
 
 ## Disclaimer
 

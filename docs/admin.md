@@ -1,9 +1,13 @@
 # Administration
 
-The server supports first-run setup, primary administrator login, a protected
-dashboard, Server Settings for the core process options, the Scheduler status
-page, and sign-out. Gateway and most other administration workflows are not
-implemented yet.
+The server supports first-run setup, administrator login, a protected
+dashboard, server and network settings, Scheduler, Email, SSL/TLS, Metrics,
+Logs, Web settings, Tor and I2P status pages, backup management, notification
+policy settings, administrator preferences, server-admin invites and account
+management, and sign-out. The `updates`, `network/geoip`, `security/auth`, and
+`security/firewall` pages still need their complete workflows. Backup creation, listing, verification,
+download, deletion, password, and retention settings are implemented; safe
+restore lifecycle handling is not yet available.
 
 ## First-run setup
 
@@ -55,8 +59,8 @@ The Server Settings page exposes `server.address`, `server.port`,
 `server.mode`, `server.fqdn`, `server.daemonize`, and `server.pid`. It shows
 the configuration source for each value, makes environment- and
 flag-overridden values read-only, and saves changes to the file supplying the
-value. Listener address/port and daemonize/PID changes require a restart;
-`server.mode` changes apply immediately through this page. The
+value. Listener address/port, mode, and daemonize/PID changes require a restart;
+`server.mode` is saved for the next start. The
 `--maintenance mode` command takes effect at the next start. The SSL/TLS page
 stores the documented HTTPS and Let's Encrypt settings and shows the active
 certificate source and expiry. Certificate paths and private keys remain
@@ -75,9 +79,34 @@ authentication policy, collector selection, and Prometheus, Grafana, and Loki
 status tokens. The Loki status token is separate from the outbound Loki push
 credential.
 Collector selection applies after restart; endpoint and token changes apply
-immediately. Other dashboard links remain planned. DNS, Tor, I2P, backups, and
-security settings remain incomplete. The Network page below covers listener
-and trusted-proxy settings; it does not manage Tor or I2P services.
+immediately. The Network page below covers listener and trusted-proxy
+settings. Dedicated Tor and I2P pages show their service status and expose
+currently supported actions.
+
+The Notifications page at `/server/administration/notifications` edits the
+global email switches for backup completion and failure, urgent certificate
+expiry, certificate renewal failure, security alerts, and update availability.
+The urgent certificate email threshold is limited to 7, 3, or 1 day before
+expiry; the 30-day and 14-day reminders stay in the notification center. The
+page uses a native form with the administrator session and CSRF token. It
+shows when SMTP is unavailable. Per-administrator notification preferences,
+delivery history, and event delivery are not yet implemented. The Bearer-token
+API at `/api/v1/server/administration/notifications` reads and updates the
+same six policy fields; SMTP credentials are not returned by this resource and
+remain on the Email page.
+
+The Administrators page at `/server/administration/admins` shows the signed-in
+administrator's own account, an aggregate administrator count, and only the
+invitations that administrator created. New invite tokens are stored as
+SHA-256 hashes; the complete link is shown once after creation. Invites default
+to one use, support explicit unlimited use, and can be revoked by their
+creator. Invite acceptance creates the administrator and consumes the invite
+in one database transaction. The page also provides username-based disable,
+enable, and delete actions without listing other accounts. Disable revokes the
+target's sessions and API tokens; the primary administrator cannot be deleted,
+and the last active administrator cannot be disabled or deleted. The matching
+Bearer API exposes the aggregate count, invite creation/list/revocation, and
+username-based management only.
 
 ## Web crawler rules
 
@@ -187,10 +216,20 @@ The page reports whether Tor is disabled, unavailable, connecting, or running,
 and displays the onion hostname after bootstrap. The status API is available at
 `/api/v1/server/administration/network/tor`. Tor starts as an app-owned process
 when enabled and a binary is available; requests reach the web handler through
-a dedicated loopback listener that extracts the opaque circuit ID. Manual
-restart, live configuration changes, key import/regeneration, and
-vanity-address operations are not implemented yet. Tor actions return
-`409 TOR_UNAVAILABLE`.
+a dedicated loopback listener that extracts the opaque circuit ID. The Tor
+action API is registered but currently returns `409 TOR_UNAVAILABLE`.
+Independent bridge, relay, and exit-relay roles and Tor identity operations
+remain unfinished.
+
+## Backups
+
+`/server/administration/backup` lists archives and provides the implemented
+create, verify, download, delete, encryption-password, and retention actions.
+Archives are verified after creation and before a restore attempt. The restore
+route verifies the archive and its version, but the server currently refuses
+to modify live files because it does not yet stop database writers, enter
+maintenance mode, and restart safely. The offline maintenance restore command
+is also not implemented.
 
 ## Logs
 

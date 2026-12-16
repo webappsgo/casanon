@@ -36,9 +36,10 @@ available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. HTTPS supports configured certificates, and DNS-over-TLS uses
 port 853 when a valid certificate is available. ACME issuance and renewal,
-overlay DNS, and I2P runtime services remain unfinished. The HTTP proxy listens on port 3128 and SOCKS5 on
-port 9050. Both route clearnet and onion traffic through managed Tor when it is
-available; I2P destinations fail closed. DNS, HTTP proxy, and SOCKS clients
+overlay DNS and aggregate bandwidth accounting remain unfinished. The HTTP
+proxy listens on port 3128 and SOCKS5 on port 9050. Both route clearnet and
+onion traffic through managed Tor and `.i2p` destinations through the active
+I2P SAM session; unavailable providers fail closed. DNS, HTTP proxy, and SOCKS clients
 can be restricted with `dns.allowed_sources`, `http_proxy.allowed_sources`,
 and `socks.allowed_sources` in `server.yml` or a drop-in; empty lists permit
 all clients. Do not expose these images as a
@@ -48,6 +49,25 @@ image is not ready for production deployment.
 
 ## Operating-system services
 
-Systemd and OpenRC installation is not implemented yet. The server's
-`--service` option currently provides command help only; it does not install or
-control an operating-system service.
+The server can install and manage a service through `--service`. It detects
+systemd, OpenRC, runit, s6, or SysVinit on Linux; launchd on macOS; rc.d on
+FreeBSD, OpenBSD, and NetBSD; and the Windows Service Control Manager on
+Windows. Linux services use the configured project identity and application
+paths. A user-level service is supported for systemd, launchd, and Windows
+scheduled tasks; the other managers require a system service.
+
+```bash
+casanon --service --install
+casanon --service
+casanon --service stop
+casanon --service restart
+casanon --service reload
+casanon --service --disable
+```
+
+Installation may require elevated privileges to create the service account,
+install the binary, and register a system service. `--service --uninstall`
+requires interactive confirmation and removes service data directories;
+it stops remaining processes running under a server-created service account
+before removing that account. Back up any data you need before using it.
+`--service --disable` stops and disables the service while retaining its data.

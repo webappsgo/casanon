@@ -12,7 +12,12 @@ matches the active onion hostname. Their generated absolute URLs use the onion
 host and `http://`, and session, CSRF, consent, and preference cookies retain
 the `Secure` attribute. Server-rendered Tor pages display external project and
 attribution links as plain text so the browser does not leave the onion site.
-I2P runtime management is not implemented.
+The I2P manager starts a dedicated `i2pd` process when available, otherwise it
+can connect to an operator-configured SAM bridge. It creates a persistent
+eepsite identity and serves the admin-enabled `.b32.i2p` host on a loopback
+backend. I2P is enabled by default in an application container and disabled by
+default on a host; `i2p.expose` controls whether its hostname appears in public
+discovery and health output.
 
 External identity, webhooks, agents, federation, and native-app associations
 are not implemented. The generated AI discovery document is served at
@@ -27,9 +32,8 @@ accept the legacy `initialize` handshake. Connection help is available from
 accepts GET base64url queries and POST `application/dns-message` requests, and
 returns DNS wire-format responses. The resolver core routes clearnet, `.onion`,
 and `.i2p` questions through separate backends and has no direct-clearnet
-fallback. The app forwards clearnet queries to the system-configured DNS
-servers, retrying configured servers and using TCP when a UDP response is
-truncated. The server exposes this resolver at `/dns-query` and over UDP/TCP;
+fallback. Ordinary names use the system resolver. The server exposes this
+resolver at `/dns-query` and over UDP/TCP;
 UDP/TCP bind to `dns.address` and port 53 by default. DNS-over-TLS uses port
 853 when a valid certificate is available. HTTPS can use the same configured
 or discovered certificate; otherwise serve `/dns-query` through a trusted
@@ -41,10 +45,10 @@ and DoH. SOCKS access can be restricted with `socks.allowed_sources`.
 
 The HTTP forward proxy listens on port 3128. The SOCKS5 listener accepts
 no-auth CONNECT sessions on port 9050. Both bound concurrency, apply their
-configured source ranges, and route clearnet and onion destinations through
-Tor without direct fallback. I2P destinations fail closed until the I2P client
-runtime is implemented. Aggregate bandwidth accounting is not yet connected
-to the listeners.
+configured source ranges, route clearnet and onion destinations through Tor,
+and route `.i2p` destinations through the active I2P SAM session. Every route
+fails closed when its provider is unavailable. Aggregate bandwidth accounting
+is not yet connected to the listeners.
 
 ## Metrics
 

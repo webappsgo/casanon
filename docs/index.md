@@ -6,10 +6,10 @@ preferences pages, health endpoints, OpenAPI discovery, initial administrator
 setup, a command-line health client, an optional managed Tor hidden service, and
 clearnet DNS forwarding through the system resolver over UDP, TCP, DNS-over-TLS
 when a valid certificate is available, and the `/dns-query` DoH endpoint.
-Overlay DNS, I2P routing, and many administration workflows
-described in the product specification remain unfinished. The HTTP forward
-proxy and SOCKS listeners are available, but the gateway is not ready for
-public operation while overlay resolution and bandwidth limits are missing.
+Overlay DNS, aggregate bandwidth enforcement, and many administration
+workflows remain unfinished. The HTTP forward proxy and SOCKS listeners route
+clearnet and onion destinations through Tor and `.i2p` destinations through
+the active I2P SAM session; unavailable providers fail closed.
 
 ## Documentation
 
@@ -45,8 +45,8 @@ servers; UDP/TCP listeners use port 53 by default, and DoT uses port 853 when a
 valid certificate is available. HTTPS can use a configured certificate; ACME
 issuance and renewal remain unfinished. If TLS terminates at a trusted reverse
 proxy, serve `/dns-query` through that proxy. The SOCKS5 listener is available on port 9050
-with Tor egress for clearnet and onion destinations; I2P destinations fail
-closed. The HTTP proxy is available; I2P runtime services are unfinished. The Privacy page
+with Tor egress for clearnet and onion destinations and I2P egress for `.i2p`
+destinations when the I2P provider is active. The HTTP proxy is available. The Privacy page
 does not yet load deployment-specific
 retention, sharing, or sale settings, so it is not a complete instance privacy
 notice.

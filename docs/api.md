@@ -32,6 +32,15 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
+| GET | `/api/v1/server/administration/admins/count` | Read the aggregate administrator count; no administrator listing is available |
+| POST | `/api/v1/server/administration/admins/invite` | Create an anonymous administrator invitation; the absolute URL is returned once, while only its SHA-256 hash is stored |
+| GET | `/api/v1/server/administration/admins/invites` | List only the authenticated administrator's invitations, without URLs or token hashes |
+| DELETE | `/api/v1/server/administration/admins/invites/{id}` | Revoke only the authenticated administrator's invitation |
+| POST | `/api/v1/server/administration/admins/{username}/disable` | Disable a known administrator, revoke sessions and tokens, and record the reason |
+| POST | `/api/v1/server/administration/admins/{username}/enable` | Enable a known administrator and record the reason |
+| DELETE | `/api/v1/server/administration/admins/{username}` | Delete a known non-primary administrator |
+| GET | `/api/v1/server/auth/invite/server/{token}` | Validate an administrator invitation without consuming it |
+| POST | `/api/v1/server/auth/invite/server/{token}` | Atomically consume an administrator invitation and create the account |
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
 | GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
@@ -86,7 +95,7 @@ CORS headers. Preflight requests receive `204 No Content` and the configured
 allow headers, methods, and 24-hour max age.
 | GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
 | POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
-| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Clearnet queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolvers are wired. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
+| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Ordinary queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL because overlay resolver adapters are not wired. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
 
 Scheduler API routes require an active administrator API token in the
 `Authorization: Bearer …` header. Scheduler settings also have a
@@ -122,9 +131,9 @@ delete requests or administrator actions, and rotation or revocation requires
 The Server Settings API accepts nested `server` keys for `address`, `port`,
 `mode`, `fqdn`, `daemonize`, and `pid`. It persists each changed value to the
 configuration file that supplies it, or returns `503` when that file cannot be
-updated. `server.mode` changes apply immediately and report
-`restart_required: false`; listener address/port and daemonize/PID changes
-report that a restart is required. The `--maintenance mode` command applies
+updated. `server.mode` is saved for the next start and reports
+`restart_required: true`; the running process keeps its current mode.
+Listener address/port and daemonize/PID changes also require a restart. The `--maintenance mode` command applies
 its saved value at the next start. The current listener supports one web port;
 dual HTTP/HTTPS ports are not implemented.
 
@@ -165,8 +174,8 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available, but overlay DNS, I2P listeners and most
-authentication, admin, and configuration APIs from AI.md remain unimplemented.
+available. Overlay DNS, independent Tor roles, and several authentication,
+administrator, and configuration APIs from AI.md remain unimplemented.
 Metrics exposition and Grafana/Loki status endpoints are available at
 `/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
 Bearer tokens are generated in `secrets.yml`. The Metrics administration
@@ -188,9 +197,10 @@ OpenAPI security scheme. Gateway service instructions on the
 public pages describe intended product behavior; clearnet DNS forwarding is
 wired over HTTPS, UDP, and TCP. The HTTP proxy is available on port 3128 and
 SOCKS5 on port 9050, both with source-range controls; clearnet and onion egress
-use managed Tor, and I2P destinations fail closed. DNS-over-TLS uses port 853
-when a valid certificate is available; overlay DNS and I2P listeners remain
-unavailable. Tor process status is
+use managed Tor, and `.i2p` destinations use the active I2P SAM session.
+Destinations fail closed when their provider is unavailable. DNS-over-TLS uses
+port 853 when a valid certificate is available; overlay DNS remains
+unavailable. Tor and I2P process status is
 reported by health and Network responses.
 
 The browser consent and preference-save forms require a same-origin request

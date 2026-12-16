@@ -132,9 +132,13 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available, but DNS-over-TLS, HTTP proxy, SOCKS, I2P listeners and most
-authentication, admin, metrics, and configuration APIs from AI.md remain
-unimplemented. The managed Tor hidden service starts when enabled and a Tor
+available, but DNS-over-TLS, I2P listeners and most
+authentication, admin, and configuration APIs from AI.md remain unimplemented.
+Metrics exposition and Grafana/Loki status endpoints are available at
+`/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
+Bearer tokens are generated in `secrets.yml`. The administrator metrics
+settings API and complete metric families remain unfinished. The managed Tor
+hidden service starts when enabled and a Tor
 binary is available. The core Server Settings and Network APIs listed above
 are available.
 
@@ -144,7 +148,9 @@ DNS-over-HTTPS, and the authenticated Network overview/update operations. The
 Network operations use the active administrator Bearer token shown in the
 OpenAPI security scheme. Gateway service instructions on the
 public pages describe intended product behavior; clearnet DNS forwarding is
-wired over HTTPS, UDP, and TCP. Overlay DNS, DoT, HTTP proxy, SOCKS, and I2P
+wired over HTTPS, UDP, and TCP. The HTTP proxy is available on port 3128 and
+SOCKS5 on port 9050, both with source-range controls; clearnet and onion egress
+use managed Tor, and I2P destinations fail closed. Overlay DNS, DoT, and I2P
 listeners are not available in this build. Tor process status is
 reported by health and Network responses.
 

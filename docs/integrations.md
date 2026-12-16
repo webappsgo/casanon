@@ -33,15 +33,33 @@ truncated. The server exposes this resolver at `/dns-query` and over UDP/TCP;
 UDP/TCP bind to `dns.address` and port 53 by default. Built-in TLS is not
 implemented, so serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. `.onion` and `.i2p` queries currently return DNS SERVFAIL
-because their overlay resolver adapters are not wired; DoT, HTTP/SOCKS
-source-range controls, and cache are also unfinished. DNS source ranges are
-configurable in `server.yml` or a drop-in with `dns.allowed_sources` and apply
-to UDP, TCP, and DoH.
+because their overlay resolver adapters are not wired; DoT and DNS cache are
+also unfinished. DNS source ranges are configurable
+in `server.yml` or a drop-in with `dns.allowed_sources` and apply to UDP, TCP,
+and DoH. SOCKS access can be restricted with `socks.allowed_sources`.
 
-The HTTP forward-proxy core and SOCKS5 CONNECT handler are reusable
-components in `src/proxy`. The SOCKS5 handler negotiates no-auth sessions,
-routes destinations through an injected dialer, and relays the connection;
-neither proxy currently has a public listener or runtime configuration.
+The HTTP forward proxy listens on port 3128. The SOCKS5 listener accepts
+no-auth CONNECT sessions on port 9050. Both bound concurrency, apply their
+configured source ranges, and route clearnet and onion destinations through
+Tor without direct fallback. I2P destinations fail closed until the I2P client
+runtime is implemented. Aggregate bandwidth accounting is not yet connected
+to the listeners.
+
+## Metrics
+
+When `metrics.enabled` is true, Prometheus exposition is available at
+`/server/metrics` and `/server/metrics/prometheus`; `/metrics` is enabled by
+default and can be disabled with `metrics.root.enabled`. Each service uses a
+separate Bearer token stored in `secrets.yml`. Metrics currently include
+application metadata, HTTP request counts and histograms using configured
+buckets, active requests, database connection-pool counts, authentication
+attempts and active administrator sessions, Go runtime statistics, and system
+CPU/memory/data-directory disk usage when enabled. The Grafana endpoint
+returns an initial dashboard document, and the Loki endpoint reports a disabled
+delivery state. Database query/error, cache and scheduler instrumentation, Loki
+delivery, complete dashboard coverage,
+and administrator configuration are not implemented yet. Keep these endpoints on an internal
+network and do not expose them through a public reverse proxy.
 
 ## Progressive web app
 

@@ -11,12 +11,18 @@ bridge, relay, and exit-relay roles.
 
 This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
-active implementation. The public pages, health endpoints, and initial
-administrator setup are available; network gateway features are not ready for
-public operation. DNS is available over UDP and TCP on port 53 and at the DoH
+active implementation. The public pages, health endpoints, initial
+administrator setup, DNS, HTTP proxy, and SOCKS listeners are available;
+overlay resolution and bandwidth limits are not ready for public gateway
+operation. DNS is available over UDP and TCP on port 53 and at the DoH
 endpoint `/dns-query`; serve DoH over HTTPS through a trusted TLS-terminating
-reverse proxy. Clearnet queries use the host's configured DNS servers;
-`.onion` and `.i2p` queries return SERVFAIL until overlay resolvers are wired.
+reverse proxy. The SOCKS5 listener uses port 9050 and sends clearnet and onion
+destinations through managed Tor when available, subject to the configured
+SOCKS source ranges. The HTTP proxy listens on port 3128 and applies its own
+source ranges. Both proxy listeners fail closed when Tor egress is unavailable
+and reject `.i2p` destinations until I2P egress is implemented. Clearnet DNS
+queries use the host's configured DNS servers; `.onion` and `.i2p` queries
+return SERVFAIL.
 
 ## Product scope
 
@@ -26,12 +32,17 @@ reverse proxy. Clearnet queries use the host's configured DNS servers;
 - A shared aggregate bandwidth cap with configurable accounting periods.
 - A public web interface with an authenticated administration area.
 
-DNS-over-TLS, overlay DNS, HTTP proxy, and SOCKS are not yet available for
+DNS-over-TLS, overlay DNS, I2P egress, and aggregate
+bandwidth accounting are not implemented, so the gateway is not ready for
 public operation. The UDP/TCP listener defaults to `53` and can be changed with
-`dns.port` or the `DNS_PORT` environment variable. DNS clients can be restricted
-by IP address or CIDR through `dns.allowed_sources` in `server.yml` or a
-drop-in; an empty list allows all sources. The same policy applies to DoH and
-takes effect after restart.
+`dns.port` or the `DNS_PORT` environment variable. `HTTP_PROXY_PORT` and
+`SOCKS_PORT` override their configured listener ports. Set
+`http_proxy.enabled: false` or `socks.enabled: false` to disable either proxy.
+DNS, HTTP proxy, and SOCKS clients can be restricted by IP address or CIDR
+through `dns.allowed_sources`, `http_proxy.allowed_sources`, and
+`socks.allowed_sources` in `server.yml` or a drop-in; empty lists allow all
+sources. Restrictions take effect after
+restart.
 See [IDEA.md](IDEA.md) for product scope and [SPEC.md](SPEC.md) for the
 project-specific technical contracts. [AI.md](AI.md) defines the required
 implementation behavior.

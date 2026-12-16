@@ -125,8 +125,8 @@ tokens. The built-in operator token is accepted by administrator APIs.
 
 `/server/administration/network` displays active listener and TLS, Tor, and I2P
 status. Its session- and CSRF-protected form edits the web listener address and
-port plus trusted-proxy settings. DNS listener settings and source ranges are
-configured in `server.yml` or a drop-in.
+port plus trusted-proxy settings. DNS, HTTP proxy and SOCKS listener settings
+and client source ranges are configured in `server.yml` or a drop-in.
 Proxy entries accept IPs or CIDRs, one per line. `proxy.ip_header` accepts
 `auto` or any HTTP token header name up to 64 characters. Only requests
 received from a trusted proxy can use the configured client IP header. Proxy

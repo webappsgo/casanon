@@ -34,10 +34,14 @@ required.
 The managed Tor hidden service starts when enabled and its executable is
 available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
-reverse proxy. Built-in TLS, overlay DNS, DNS-over-TLS, HTTP proxy, SOCKS, and I2P runtime services
-remain unfinished. DNS clients can be restricted with the `dns.allowed_sources`
-IP/CIDR list in `server.yml` or a drop-in; the empty default permits all
-clients. Do not expose these images as a complete public gateway. PostgreSQL and Valkey
+reverse proxy. Built-in TLS, overlay DNS, DNS-over-TLS, and I2P runtime
+services remain unfinished. The HTTP proxy listens on port 3128 and SOCKS5 on
+port 9050. Both route clearnet and onion traffic through managed Tor when it is
+available; I2P destinations fail closed. DNS, HTTP proxy, and SOCKS clients
+can be restricted with `dns.allowed_sources`, `http_proxy.allowed_sources`,
+and `socks.allowed_sources` in `server.yml` or a drop-in; empty lists permit
+all clients. Do not expose these images as a
+complete public gateway. PostgreSQL and Valkey
 integration is also not yet implemented by the application, so the all-in-one
 image is not ready for production deployment.
 

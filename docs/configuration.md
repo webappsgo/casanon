@@ -196,12 +196,18 @@ effect immediately after a successful save.
 | `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
 | `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
 | `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. Configure in `server.yml` or a drop-in. |
+| `http_proxy.enabled` | `true` | Enables the public HTTP forward-proxy listener. |
+| `http_proxy.address` | `[::]` | Public HTTP proxy listener address. |
+| `http_proxy.port` | `3128` | Public HTTP proxy listener port. |
+| `http_proxy.allowed_sources` | `[]` | IP addresses or CIDRs allowed to use the HTTP proxy. Empty allows all clients. |
+| `socks.enabled` | `true` | Enables the public SOCKS5 listener. |
 | `socks.address` | `[::]` | Public SOCKS5 listener address. |
 | `socks.port` | `9050` | Public SOCKS5 listener port. |
 | `socks.allowed_sources` | `[]` | IP addresses or CIDRs allowed to use SOCKS5. Empty allows all clients. |
 
-`DNS_PORT` overrides `dns.port` on every start. Address, enabled state, port,
-and source-range changes take effect after restart. UDP/TCP listeners are disabled with
+`DNS_PORT`, `HTTP_PROXY_PORT`, and `SOCKS_PORT` override the respective listener
+ports on every start. Address, enabled state, port, and source-range changes
+take effect after restart. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
 application does not yet provide built-in TLS, so configure a trusted reverse
 proxy to serve that endpoint over HTTPS. The DNS source policy applies to DoH,
@@ -217,6 +223,22 @@ and CIDRs; an empty list allows IPv4 and IPv6 clients. There is no separate upst
 `server.yml`. `.onion` and `.i2p` queries return DNS SERVFAIL until their
 overlay resolvers are implemented. DNS-over-TLS is not yet available. The DNS
 bind address is configurable.
+
+## Metrics
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `metrics.enabled` | `true` | Enables the authenticated metrics endpoints. |
+| `metrics.root.enabled` | `true` | Enables `/metrics[/{service}]` aliases. |
+| `metrics.allow_unauthenticated` | `false` | Disables service-token checks; use only on firewalled internal networks. |
+| `metrics.include_system` | `true` | Exposes CPU, memory, and data-directory disk metrics. |
+| `metrics.include_runtime` | `true` | Exposes Go runtime metrics. |
+| `metrics.duration_buckets` | `[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]` | Increasing positive HTTP latency histogram bounds in seconds. |
+| `metrics.size_buckets` | `[100, 1000, 10000, 100000, 1000000, 10000000]` | Increasing positive HTTP request/response histogram bounds in bytes. |
+
+Prometheus, Grafana, and Loki service tokens are generated into `secrets.yml`
+when absent. The administrator metrics settings page and API are not implemented
+yet; configure these values in `server.yml` or a drop-in.
 
 ## Paths
 

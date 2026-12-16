@@ -1,38 +1,41 @@
 # Command-line client
 
-The client is named `casanon-cli`. It supports `--help`, `--version`,
-`--server`, `--token`, `--format`, `--debug`, `--color`, `--lang`, shell
-completions, and the `health` command. Output formats are `table`, `json`, and
-`plain`; `table` is the default. `plain` requests the server's plain-text health
-response, while `json` prints the JSON health response.
+`casanon-cli` currently supports the `health` command. It can print the health
+response as a table, JSON, or plain text. The health endpoint is public; the
+client accepts an optional Bearer token for protected operations as those
+commands are implemented.
 
-`--version` prints the binary name, version, commit, build date, Go runtime,
-and target operating system/architecture.
+## Connection and credentials
 
-### Local development
+Set the server with `--server`, `CASANON_SERVER_PRIMARY`, `DOMAIN` and `PORT`,
+or `server.primary` in the client configuration. The default configuration is
+`~/.config/webappsgo/casanon/cli.yml` on Unix and
+`%APPDATA%\\webappsgo\\casanon\\cli.yml` on Windows. `--config` accepts a
+profile name or a file path.
 
-The following commands use the local host port from the development Compose
-file:
+Credentials can be supplied with `--token`, `--token-file`,
+`CASANON_TOKEN`, `TOKEN`, `auth.token`, or `auth.token_file`; a `token` file in
+the configuration directory is the final fallback. Relative token-file paths
+are resolved from the configuration file's directory. On Unix, the client
+refuses configuration or token files accessible to group or other users.
+Rejected cached credentials are removed before the client exits with status
+77. Interactive login and credential enrollment are not implemented yet.
+
+## Usage
 
 ```bash
 casanon-cli --server http://127.0.0.1:64580 health
 casanon-cli --server http://127.0.0.1:64580 --format json health
 casanon-cli --server http://127.0.0.1:64580 --format plain health
-casanon-cli --server http://127.0.0.1:64580 --lang en health
 ```
 
-The current health endpoint reports unavailable components with HTTP `503`,
-which makes the client exit with an error until those services are implemented
-and running.
+`--version` prints the binary name, version, commit, build date, Go runtime,
+and target OS/architecture. `--lang` sets `Accept-Language`; otherwise the
+client uses a valid locale from `LANG`. `--debug` prints request details to
+stderr. `--color` accepts `auto`, `on`, or `off`; a non-empty `NO_COLOR` always
+disables ANSI, and redirected output is never colored.
 
-`--server` is required for `health`; `CASANON_SERVER` can supply the server
-URL. `CASANON_OUTPUT_FORMAT` sets the default output format. `--token` or
-`CASANON_TOKEN` adds a bearer token. The health endpoint is
-public. The `--lang` flag is sent as `Accept-Language`; without it, the client
-uses a valid locale from `LANG`. The current server UI supports English only.
-`--debug` writes request details to stderr.
-
-Color is automatic on a TTY. `--color off` disables ANSI color, while
-`--color on` enables it on a TTY, including when `TERM=dumb`. A non-empty
-`NO_COLOR` always disables color, and redirected output never includes ANSI
-codes. Persistent client configuration and login are not implemented yet.
+`--shell completions SHELL` and `--shell init SHELL` provide shell integration
+for bash, zsh, fish, and PowerShell. The complete Cobra/Viper command tree,
+interactive TUI/GUI, server login flow, cluster discovery and failover,
+self-update, and command parity remain unfinished.

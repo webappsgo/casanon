@@ -3,13 +3,13 @@
 Started: 2026-12-15
 
 ## Pass 1: Security
-- [ ] Public gateway source-range restrictions and shared bandwidth accounting are absent. `src/config/cli.go:57-60` and `src/config/files.go:1062-1072` only configure DNS enabled/address/port; `src/app/app.go:208-223` binds without source-range policy. IDEA.md lines 37-43 and SPEC.md “Public access and bandwidth budget” require source restrictions and an aggregate hard cap.
+- [ ] DNS source-range restrictions now load from `dns.allowed_sources`, apply to UDP/TCP and DoH, and are editable in the authenticated Network page/API. HTTP proxy and SOCKS source-range restrictions and the shared aggregate bandwidth cap remain absent. IDEA.md lines 37-43 and SPEC.md “Public access and bandwidth budget” require all three source controls and an aggregate hard cap.
 
 ## Pass 2: Code Quality
 - [ ] `src/server/auth.go:622-691` routes several registered admin sections to a generic unavailable-workflow page. The registered SSL, email, backup, updates, metrics, GeoIP, firewall, notifications, and admin pages do not implement their named workflows.
 
 ## Pass 3: Logic
-- [ ] DNS UDP/TCP exists, but DoT and overlay resolvers do not. `src/app/app.go:208-223,229-237` binds only UDP/TCP and injects only a clearnet backend; `.onion` and `.i2p` queries therefore fail closed. IDEA.md lines 30-33 and SPEC.md “DNS and proxy routing” require all three DNS transports and the corresponding overlay paths.
+- [ ] DNS UDP/TCP and DoH exist, but DoT and overlay resolvers do not. `src/app/app.go:208-223,229-237` binds only UDP/TCP and injects only a clearnet backend; `.onion` and `.i2p` queries therefore fail closed. IDEA.md lines 30-33 and SPEC.md “DNS and proxy routing” require all three DNS transports and the corresponding overlay paths.
 - [ ] HTTP proxy and SOCKS have protocol-core code but no public runtime listeners. `src/app/app.go:208-223,320-337` wires DNS and web only; `src/proxy/` is not connected to a listener. IDEA.md lines 34-36 and SPEC.md “DNS and proxy routing” require ports 3128 and 9050 and destination-based egress.
 - [ ] The Tor manager runs only the hidden-service/client role. `src/tor/manager.go:294-300` explicitly sets `ExitRelay 0`, `ORPort 0`, and `DirPort 0`; no independent bridge, relay, or exit-role config/runtime exists in `src/config`, `src/app`, or `src/tor`. IDEA.md lines 24-28 requires four independent concurrent roles. SPEC.md explicitly overrides AI.md's conflicting app-only Tor rules, so this is a product implementation gap, not an AI.md contradiction.
 - [ ] I2P connectivity and eepsite runtime are absent. There is no I2P provider/process implementation under `src/`; health structs in `src/server/server.go` only expose disabled/unavailable fields. IDEA.md line 29 and AI.md PART 32.2 require the provider and eepsite behavior.

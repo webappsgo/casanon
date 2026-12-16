@@ -3,7 +3,7 @@
 Started: 2026-12-15
 
 ## Pass 1: Security
-- [ ] DNS source-range restrictions now load from `dns.allowed_sources`, apply to UDP/TCP and DoH, and are editable in the authenticated Network page/API. HTTP proxy and SOCKS source-range restrictions and the shared aggregate bandwidth cap remain absent. IDEA.md lines 37-43 and SPEC.md “Public access and bandwidth budget” require all three source controls and an aggregate hard cap.
+- [ ] DNS source-range restrictions now load from `dns.allowed_sources` and apply to UDP/TCP and DoH; their settings are operator-configured in server YAML in keeping with AI.md's exhaustive Network API contract. HTTP proxy and SOCKS source-range restrictions and the shared aggregate bandwidth cap remain absent. IDEA.md lines 37-43 and SPEC.md “Public access and bandwidth budget” require all three source controls and an aggregate hard cap.
 
 ## Pass 2: Code Quality
 - [ ] `src/server/auth.go:622-691` routes several registered admin sections to a generic unavailable-workflow page. The registered SSL, email, backup, updates, metrics, GeoIP, firewall, notifications, and admin pages do not implement their named workflows.

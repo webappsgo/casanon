@@ -33,8 +33,10 @@ truncated. The server exposes this resolver at `/dns-query` and over UDP/TCP;
 UDP/TCP bind to `dns.address` and port 53 by default. Built-in TLS is not
 implemented, so serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. `.onion` and `.i2p` queries currently return DNS SERVFAIL
-because their overlay resolver adapters are not wired; DoT, source-range
-controls, and cache are also unfinished.
+because their overlay resolver adapters are not wired; DoT, HTTP/SOCKS
+source-range controls, and cache are also unfinished. DNS source ranges are
+configurable in `server.yml` or a drop-in with `dns.allowed_sources` and apply
+to UDP, TCP, and DoH.
 
 The HTTP forward-proxy core and SOCKS5 CONNECT handler are reusable
 components in `src/proxy`. The SOCKS5 handler negotiates no-auth sessions,

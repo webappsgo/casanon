@@ -35,8 +35,9 @@ The managed Tor hidden service starts when enabled and its executable is
 available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. Built-in TLS, overlay DNS, DNS-over-TLS, HTTP proxy, SOCKS, and I2P runtime services
-remain unfinished, and DNS source-range restrictions are not available. Do not
-expose these images as a complete public gateway. PostgreSQL and Valkey
+remain unfinished. DNS clients can be restricted with the `dns.allowed_sources`
+IP/CIDR list in `server.yml` or a drop-in; the empty default permits all
+clients. Do not expose these images as a complete public gateway. PostgreSQL and Valkey
 integration is also not yet implemented by the application, so the all-in-one
 image is not ready for production deployment.
 

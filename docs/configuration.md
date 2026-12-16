@@ -196,10 +196,10 @@ and take effect immediately after a successful save.
 | `dns.enabled` | `true` | Enables the raw DNS UDP/TCP listener. |
 | `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
 | `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
-| `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. |
+| `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. Configure in `server.yml` or a drop-in. |
 
-`DNS_PORT` overrides `dns.port` on every start. Address, enabled state, and port
-changes require a restart. Source-range changes apply immediately. UDP/TCP listeners are disabled with
+`DNS_PORT` overrides `dns.port` on every start. Address, enabled state, port,
+and source-range changes take effect after restart. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
 application does not yet provide built-in TLS, so configure a trusted reverse
 proxy to serve that endpoint over HTTPS. The DNS source policy applies to DoH,

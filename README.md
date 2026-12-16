@@ -29,9 +29,9 @@ reverse proxy. Clearnet queries use the host's configured DNS servers;
 DNS-over-TLS, overlay DNS, HTTP proxy, and SOCKS are not yet available for
 public operation. The UDP/TCP listener defaults to `53` and can be changed with
 `dns.port` or the `DNS_PORT` environment variable. DNS clients can be restricted
-by IP address or CIDR through `dns.allowed_sources` or the Network page; an
-empty list allows all sources. The same policy applies to DoH and takes effect
-immediately.
+by IP address or CIDR through `dns.allowed_sources` in `server.yml` or a
+drop-in; an empty list allows all sources. The same policy applies to DoH and
+takes effect after restart.
 See [IDEA.md](IDEA.md) for product scope and [SPEC.md](SPEC.md) for the
 project-specific technical contracts. [AI.md](AI.md) defines the required
 implementation behavior.

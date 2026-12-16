@@ -31,8 +31,8 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
-| PATCH | `/api/v1/server/administration/network` | Update web/DNS listener, DNS client source ranges, and trusted-proxy settings; invalid values return `422`, and listener address/port or DNS enablement changes report that a restart is required |
-| GET | `/api/v1/server/administration/settings` | Read the six core process settings and their configuration file sources; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
+| GET | `/api/v1/server/administration/settings` | Read editable process and trusted-proxy settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update those settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/network/tor` | Tor configuration action; currently returns `409 TOR_UNAVAILABLE` |

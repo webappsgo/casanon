@@ -86,7 +86,6 @@ the same equivalent throughout the interface.
 | API token | A secret credential for programmatic access; never translate the token value |
 | backup | An archive used to restore server data or configuration |
 | bandwidth cap | The configured maximum aggregate transfer |
-| bridge | A Tor bridge role, not a user-interface bridge or network connector |
 | client | A person or program connecting to Casanon's public gateway |
 | clearnet | The ordinary public internet outside Tor and I2P |
 | consent | A visitor's recorded choice about optional browser storage |
@@ -97,13 +96,11 @@ the same equivalent throughout the interface.
 | invite | A time-limited or use-limited link for creating an administrator account |
 | operator | The person responsible for configuring and running the server |
 | paste | Insert copied text into a field; do not confuse with an adhesive paste |
-| relay | A Tor relay role forwarding traffic in the Tor network |
 | revoke | Make a token, session, or invitation unusable before its normal expiry |
 | rotate | Replace a credential or key while invalidating the previous value |
 | session | A server-managed authenticated browser state |
 | shared bandwidth cap | One transfer limit shared across the configured gateway services |
 | token | An opaque authentication credential; never translate its value or prefix |
-| exit relay | A Tor relay role that carries traffic from Tor to its destination |
 
 ## Credits
 

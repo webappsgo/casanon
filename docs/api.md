@@ -72,6 +72,16 @@ The current API version is `v1`.
 | DELETE | `/api/v1/server/administration/security/blocked-ips/expired` | Purge expired block records |
 | GET | `/api/v1/server/administration/security/locked-accounts` | List locked administrator accounts |
 | DELETE | `/api/v1/server/administration/security/locked-accounts/{kind}/{id}` | Unlock a locked administrator account |
+| GET | `/api/v1/server/administration/security/allowlist` | List merged configured and persistent trusted address ranges |
+| POST | `/api/v1/server/administration/security/allowlist` | Add a persistent IP or CIDR entry with an optional description |
+| GET | `/api/v1/server/administration/security/allowlist/check/{ip}` | Check whether an IP is currently trusted |
+| DELETE | `/api/v1/server/administration/security/allowlist/{id}` | Delete a persistent entry; configuration entries are read-only |
+| GET | `/api/v1/server/administration/updates` | Read the current update snapshot and settings |
+| PATCH | `/api/v1/server/administration/updates` | Partially update release channel, auto-install, deferral, and minimum-version settings |
+| POST | `/api/v1/server/administration/updates/check` | Check the configured release channel and persist the successful result |
+| POST | `/api/v1/server/administration/updates/apply` | Require `{"confirm":"UPDATE"}`, stage and restart; `202` accepted or `409 NOT_ELEVATED` |
+| POST | `/api/v1/server/administration/updates/dismiss` | Dismiss a version for the current administrator |
+| POST | `/api/v1/server/administration/restart` | Require `{"confirm":"RESTART"}` and request a server restart |
 | GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
@@ -224,7 +234,7 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available. DNS cache and full RFC conformance coverage, independent Tor roles,
+available. DNS cache and full RFC conformance coverage,
 and several authentication,
 administrator, and configuration APIs from AI.md remain unimplemented.
 Metrics exposition and Grafana/Loki status endpoints are available at
@@ -248,7 +258,8 @@ OpenAPI security scheme. Gateway service instructions on the
 public pages describe intended product behavior; clearnet DNS forwarding is
 wired over HTTPS, UDP, and TCP. The HTTP proxy is available on port 3128 and
 SOCKS5 on port 9050, both with source-range controls; clearnet and onion egress
-use managed Tor, and `.i2p` destinations use the active I2P SAM session.
+use managed Tor. Outbound `.i2p` destinations are unsupported and fail closed;
+I2P is used for eepsite hosting and local address-book DNS lookups.
 Destinations fail closed when their provider is unavailable. DNS-over-TLS uses
 port 853 when a valid certificate is available; `.onion` uses Tor DNSPort and
 `.i2p` uses the local SAM address book. Unknown overlay names return NXDOMAIN;

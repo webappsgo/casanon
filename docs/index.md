@@ -1,7 +1,8 @@
 # Casanon
 
-Casanon is a self-hosted gateway for Tor, I2P, and clearnet destinations. The
-current server includes server-rendered home, about, privacy, terms, help, and
+Casanon is a self-hosted gateway for Tor and clearnet destinations, with I2P
+eepsite hosting. The current server includes server-rendered home, about,
+privacy, terms, help, and
 preferences pages, health endpoints, OpenAPI discovery, initial administrator
 setup, a command-line health client, an optional managed Tor hidden service, and
 clearnet DNS forwarding through the system resolver over UDP, TCP, DNS-over-TLS
@@ -9,9 +10,9 @@ when a valid certificate is available, and the `/dns-query` DoH endpoint.
 Overlay DNS now uses managed Tor DNSPort and the I2P SAM address book; DNS
 cache and full RFC conformance coverage remain unfinished. Aggregate bandwidth
 enforcement and many administration workflows remain unfinished. The HTTP
-forward proxy and SOCKS listeners route
-clearnet and onion destinations through Tor and `.i2p` destinations through
-the active I2P SAM session; unavailable providers fail closed.
+forward proxy and SOCKS listeners route clearnet and onion destinations
+through Tor. Outbound `.i2p` proxy destinations are unsupported and fail
+closed; I2P supports eepsite hosting and local address-book DNS lookups.
 
 ## Documentation
 
@@ -51,11 +52,10 @@ operating system's configured DNS servers, with no separate application
 upstream setting. `.onion` lookups use the managed Tor DNSPort and `.i2p`
 lookups use the local I2P SAM address book. Unknown overlay names return
 NXDOMAIN and unavailable overlay resolvers return SERVFAIL; known I2P
-destinations do not produce synthetic A or AAAA records. The proxy services
-can route those destinations only when their respective
-Tor or I2P providers are active. The SOCKS5 listener is available on port 9050
-with Tor egress for clearnet and onion destinations and I2P egress for `.i2p`
-destinations when the I2P provider is active. The HTTP proxy is available.
+destinations do not produce synthetic A or AAAA records. The HTTP proxy on
+port 3128 and SOCKS5 listener on port 9050 route clearnet and onion
+destinations through Tor. Outbound `.i2p` destinations fail closed because
+I2P does not provide outbound proxying.
 The Privacy page displays operator-configured retention, sharing, sale, and
 third-party service statements. Review [Privacy and consent](privacy-consent.md)
 for the controls available and the limits of those statements.

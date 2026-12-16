@@ -40,8 +40,8 @@ DNS cache, full RFC conformance coverage, and aggregate bandwidth accounting
 remain unfinished. `.onion` DNS uses the managed Tor DNSPort and `.i2p` DNS
 uses the local SAM address book. The HTTP
 proxy listens on port 3128 and SOCKS5 on port 9050. Both route clearnet and
-onion traffic through managed Tor and `.i2p` destinations through the active
-I2P SAM session; unavailable providers fail closed. DNS, HTTP proxy, and SOCKS clients
+onion traffic through managed Tor. Outbound `.i2p` destinations fail closed;
+I2P is used for eepsite hosting and local address-book DNS lookups. DNS, HTTP proxy, and SOCKS clients
 can be restricted with `dns.allowed_sources`, `http_proxy.allowed_sources`,
 and `socks.allowed_sources` in `server.yml` or a drop-in; empty lists permit
 all clients. Do not expose these images as a

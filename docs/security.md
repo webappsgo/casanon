@@ -24,6 +24,12 @@ thresholds, IP-block escalation, and the administrator path. Further
 authorization, audit-event, and secret-lifecycle requirements remain tracked
 in the implementation backlog.
 
+Trusted source ranges appear on the administrator allowlist page. Entries from
+configuration are read-only; persistent entries added by administrators are
+audited and applied immediately. Allowlisted addresses bypass the configured
+blocklist, rate limits, and GeoIP country checks, but administrator routes
+still require authentication.
+
 Health output is public and contains component states, version/build
 information, runtime mode, and aggregate counters. It does not expose client
 addresses or filesystem paths. Do not add secrets or diagnostic error details

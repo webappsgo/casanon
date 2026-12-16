@@ -220,6 +220,17 @@ status and offers a manual update action. If the GeoIP database is unavailable,
 country checks fail open; GeoIP is a risk policy and does not replace
 authentication. The corresponding Bearer-token APIs are listed in [API](api.md).
 
+## Security allowlist
+
+`/server/administration/security/allowlist` combines address ranges from
+configuration with persistent administrator-managed entries. Configuration
+entries are read-only. Administrators can add or remove persistent entries and
+check whether an IP matches the current allowlist. The server applies changes
+immediately and records add/remove actions in the security audit log. The
+HTML actions require an administrator session and CSRF token; the Bearer API
+is rooted at `/api/v1/server/administration/security/allowlist` and provides
+list, add, check, and delete operations.
+
 ## Scheduler
 
 `/server/administration/scheduler` shows the registered tasks, persisted
@@ -260,8 +271,22 @@ and displays the onion hostname after bootstrap. The status API is available at
 when enabled and a binary is available; requests reach the web handler through
 a dedicated loopback listener that extracts the opaque circuit ID. The Tor
 action API is registered but currently returns `409 TOR_UNAVAILABLE`.
-Independent bridge, relay, and exit-relay roles and Tor identity operations
-remain unfinished.
+Tor relay and exit-node roles are outside the scope defined by AI.md. Tor
+identity operations remain unfinished.
+
+## Updates
+
+`/server/administration/updates` shows the last successful check, current and
+latest versions, release channel, and available update actions. The channel,
+automatic staging, and stable/beta deferral period are configurable there.
+Manual apply requires the typed word `UPDATE`; the server verifies the
+release-published checksum, stages the exact release, and requests a restart.
+System installs require a root- or Administrator-started process. An eligible
+user-owned install may update without elevation. After replacement, the new
+server must pass local readiness within 60 seconds or the preserved binary is
+restored on the next managed startup. Per-user Windows service-manager
+readiness/rollback parity, update audit events, and failure notifications are
+still unfinished.
 
 ## Backups
 

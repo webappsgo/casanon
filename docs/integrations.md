@@ -47,9 +47,9 @@ and DoH. SOCKS access can be restricted with `socks.allowed_sources`.
 
 The HTTP forward proxy listens on port 3128. The SOCKS5 listener accepts
 no-auth CONNECT sessions on port 9050. Both bound concurrency, apply their
-configured source ranges, route clearnet and onion destinations through Tor,
-and route `.i2p` destinations through the active I2P SAM session. Every route
-fails closed when its provider is unavailable. Aggregate bandwidth accounting
+configured source ranges, and route clearnet and onion destinations through
+Tor. Outbound `.i2p` destinations are unsupported and fail closed; I2P serves
+the local eepsite and address-book DNS lookups. Aggregate bandwidth accounting
 is not yet connected to the listeners.
 
 ## Metrics

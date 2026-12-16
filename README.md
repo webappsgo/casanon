@@ -6,10 +6,10 @@
 
 ## About
 
-Casanon is a self-hosted anonymity gateway in active development. Its product
-specification defines public DNS, HTTP proxy, and SOCKS services for Tor, I2P,
-and clearnet destinations, along with independently configurable Tor client,
-bridge, relay, and exit-relay roles.
+Casanon is a self-hosted anonymity gateway in active development. It provides
+public DNS, HTTP proxy, and SOCKS services for Tor and clearnet destinations,
+I2P eepsite hosting, and managed Tor connectivity. Tor relay and exit-node
+functionality are outside the project scope.
 
 This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
@@ -26,16 +26,17 @@ over UDP and TCP on port 53, over DoT on port 853 when a valid certificate is
 available, and at the DoH endpoint `/dns-query`. HTTPS can use a configured
 certificate; otherwise serve DoH through a trusted TLS-terminating reverse
 proxy. The SOCKS5 listener uses port 9050 and the HTTP proxy listens on port
-3128. Both apply their configured source ranges, route clearnet and `.onion`
-destinations through managed Tor, route `.i2p` destinations through the active
-I2P SAM session, and fail closed when the required provider is unavailable.
+3128. Both apply their configured source ranges and route clearnet and `.onion`
+destinations through managed Tor. Outbound `.i2p` destinations fail closed;
+I2P is used for eepsite hosting and local address-book DNS lookups.
 
 ## Product scope
 
 - Public DNS, HTTP proxy, and SOCKS gateway services with configurable source
   address restrictions.
-- Tor client and I2P destination routing. Independent Tor bridge, relay, and
-  exit-relay roles are not implemented yet.
+- Tor hidden-service and outbound routing, plus I2P eepsite hosting. Outbound
+  I2P proxying and Tor relay or exit-node functionality are outside the scope
+  defined by AI.md.
 - A planned shared aggregate bandwidth cap with configurable accounting
   periods; aggregate accounting is not implemented yet.
 - A public web interface with an authenticated administration area.
@@ -71,8 +72,10 @@ current deployment status.
 ## Client
 
 The companion command-line client is built as `casanon-cli` from
-`src/client`. It currently provides health checks; persistent client
-configuration and the complete command set are not implemented yet.
+`src/client`. It supports health checks, username/password login with a 2FA
+exchange, local logout, and blocklist administration commands. The full
+AI.md PART 33 command set, interactive terminal interface, and secure Windows
+password entry are still unfinished.
 
 ## Configuration
 

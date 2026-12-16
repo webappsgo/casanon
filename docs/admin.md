@@ -55,12 +55,29 @@ The Server Settings page exposes `server.address`, `server.port`,
 `server.mode`, `server.fqdn`, `server.daemonize`, and `server.pid`. It shows
 the configuration source for each value, makes environment- and
 flag-overridden values read-only, and saves changes to the file supplying the
-value. Listener and process options require a restart. Dual
-HTTP/HTTPS ports are not available because the current runtime has no TLS
-listener. Other dashboard links remain planned; DNS, Tor, I2P, backups,
-metrics, and security settings are not configurable from those pages yet. The
-Network page below covers listener and trusted-proxy settings; it does not
-manage Tor or I2P services.
+value. Listener address/port and daemonize/PID changes require a restart;
+`server.mode` changes apply immediately through this page. The
+`--maintenance mode` command takes effect at the next start. The SSL/TLS page
+stores the documented HTTPS and Let's Encrypt settings and shows the active
+certificate source and expiry. Certificate paths and private keys remain
+file-managed. HTTPS uses the configured or discovered certificate when
+enabled, and DNS-over-TLS uses port 853 when one is available. The server does
+not issue or renew certificates yet. The Email page at
+`/server/administration/email` shows SMTP availability, manages relay and
+sender settings, keeps the password in `secrets.yml`, and sends a test message
+to an explicitly entered address or the signed-in administrator's notification
+email. Template defaults and custom templates are managed at
+`/server/administration/email/templates`; validation errors keep the embedded
+default active. The shared admin header shows current server health and the
+usernames of admins with active sessions; it omits session and client details. The
+Metrics page controls endpoint availability, root aliases,
+authentication policy, collector selection, and Prometheus, Grafana, and Loki
+status tokens. The Loki status token is separate from the outbound Loki push
+credential.
+Collector selection applies after restart; endpoint and token changes apply
+immediately. Other dashboard links remain planned. DNS, Tor, I2P, backups, and
+security settings remain incomplete. The Network page below covers listener
+and trusted-proxy settings; it does not manage Tor or I2P services.
 
 ## Web crawler rules
 
@@ -73,15 +90,20 @@ preview use the same rendering logic. Changes are written to the configuration
 layer that supplies the setting and take effect immediately.
 
 The `/server/administration/web/well-known` page lists the currently served
-well-known resources, identifies their generated source, and previews the exact
-rendered body. Unknown `/.well-known/*` resources are not listed and return 404.
+well-known resources, identifies whether `security.txt` comes from its
+generated response or the clearnet operator file, and previews the exact
+rendered body for `security.txt` and `llms.txt`. Tor requests always use the
+generated security.txt variant. Unknown `/.well-known/*`
+resources are not listed and return 404. The authenticated well-known metadata
+and per-entry preview APIs expose the same list and rendered bodies.
 
 The Web settings page also edits the `web.cors` policy and optional root
 `/healthz` alias. CORS defaults to `*` (all origins, without credentials), accepts
 a comma-separated origin list, and can be disabled with an empty value. Origin
 lists include HTTPS `DOMAIN` entries and origins learned from trusted proxies.
 The authenticated `/api/v1/server/administration/web` GET and PATCH endpoints
-read or update those settings and report generated well-known resource metadata.
+read or update those settings and report the current well-known resource source
+and status as read-only metadata.
 
 ## Help pages
 

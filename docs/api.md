@@ -21,6 +21,7 @@ The current API version is `v1`.
 | GET | `/api/v1/server/help/mcp` | MCP connection details, resolved endpoint URLs, read-scoped tools, and the project section |
 | POST | `/api/v1/server/mcp`, `/api/mcp`, `/mcp` | MCP Streamable HTTP endpoint; Bearer token required |
 | GET | `/.well-known/llms.txt`, `/llms.txt` | Generated AI discovery document from public and authenticated API routes |
+| GET | `/.well-known/security.txt` | RFC 9116 security contacts, disclosure policy URL, and yearly expiry |
 | POST | `/server/consent` | Browser form action for accept, decline, or granular consent save; same-origin and CSRF protected |
 | POST | `/server/preferences` | Browser form action for theme and consent settings, including the preference reset action |
 | GET | `/server/preferences/sync` | Server-rendered export and import page; also negotiates text/plain and JSON |
@@ -55,6 +56,15 @@ The current API version is `v1`.
 | POST | `/api/v1/server/administration/scheduler/{id}/disable` | Disable an optional task; required tasks return `422 TASK_REQUIRED` |
 | POST | `/api/v1/server/administration/scheduler/{id}/run` | Run a task immediately; returns `202` when accepted |
 | GET | `/api/v1/server/administration/scheduler/{id}/history` | Paginated task history (`page`, `limit`; maximum limit 100) |
+| GET | `/api/v1/server/administration/email` | Read SMTP settings and runtime availability; password values are never returned |
+| PATCH | `/api/v1/server/administration/email` | Update SMTP and sender settings; accepts a write-only password field |
+| POST | `/api/v1/server/administration/email/test` | Send a real test message to the requested recipient or the authenticated admin's stored address |
+| GET | `/api/v1/server/administration/email/templates` | List embedded templates and whether each uses a custom file |
+| GET | `/api/v1/server/administration/email/templates/{name}` | Read an email template and its allowed variables |
+| PUT | `/api/v1/server/administration/email/templates/{name}` | Save a validated custom subject/body template |
+| POST | `/api/v1/server/administration/email/templates/{name}/reset` | Remove a custom template and restore the embedded default |
+| POST | `/api/v1/server/administration/email/templates/{name}/preview` | Render the supplied template with sample values |
+| POST | `/api/v1/server/administration/email/templates/{name}/test` | Send the supplied rendered template as a real test email |
 | GET | `/api/v1/server/administration/{username}/preferences` | Read the authenticated administrator's five appearance preferences |
 | PATCH | `/api/v1/server/administration/{username}/preferences` | Partially update `theme`, `font_size`, `reduce_motion`, `date_format`, or `time_format` |
 | GET | `/api/v1/server/administration/logs` | List available administrator log files; administrator Bearer token required |
@@ -64,8 +74,10 @@ The current API version is `v1`.
 | GET | `/api/v1/server/administration/web/robots` | Read crawler allow and deny rules; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/web/robots` | Update crawler rules; changes take effect immediately |
 | GET | `/api/v1/server/administration/web/robots/preview` | Preview the generated `robots.txt`; administrator Bearer token required |
-| GET | `/api/v1/server/administration/web` | Read CORS settings, root health alias state, and generated well-known resource metadata; administrator Bearer token required |
+| GET | `/api/v1/server/administration/web` | Read CORS settings, root health alias state, and current well-known resource source/status metadata; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/web` | Update `web.cors` and/or `healthz.root.enabled`; changes apply immediately |
+| GET | `/api/v1/server/administration/web/well-known` | Read supported well-known entry status and sources; administrator Bearer token required |
+| GET | `/api/v1/server/administration/web/well-known/preview/{name}` | Preview `security.txt` or `llms.txt`; administrator Bearer token required |
 
 The single `web.cors` policy applies to every route, including APIs. Its default
 `*` allows all origins without credentials; an origin list is additive with
@@ -74,7 +86,7 @@ CORS headers. Preflight requests receive `204 No Content` and the configured
 allow headers, methods, and 24-hour max age.
 | GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
 | POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
-| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Clearnet queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolvers are wired. Custom access logs redact the GET query payload. |
+| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Clearnet queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL until overlay resolvers are wired. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
 
 Scheduler API routes require an active administrator API token in the
 `Authorization: Bearer …` header. Scheduler settings also have a
@@ -88,6 +100,16 @@ unknown fields with `400`, and rejects invalid values with `422`. The matching
 server-rendered form is available only to the signed-in administrator at
 `/server/administration/{username}/preferences` and requires CSRF protection.
 
+Email API routes require an active administrator Bearer token. The settings
+resource masks credential values; password updates are write-only and persist
+to `secrets.yml`. The test route sends only when the runtime SMTP connection
+check passes and masks the recipient in its response. Template routes use the
+embedded defaults unless a valid custom file exists under
+`{config_dir}/template/email/`; template saves fail when a required variable is
+missing, a variable is unknown, or the subject/body format is invalid. The
+server-rendered settings and template forms use the admin session and CSRF
+protection.
+
 Administrator token API routes accept an administrator Bearer token or the
 operator token from `secrets.yml`. Token creation is available in the signed-in
 administrator's profile page and through the profile-token API after
@@ -100,9 +122,20 @@ delete requests or administrator actions, and rotation or revocation requires
 The Server Settings API accepts nested `server` keys for `address`, `port`,
 `mode`, `fqdn`, `daemonize`, and `pid`. It persists each changed value to the
 configuration file that supplies it, or returns `503` when that file cannot be
-updated. Successful updates report whether a restart is required. The current
-listener supports one HTTP port; dual HTTP/HTTPS ports and TLS are not
-implemented.
+updated. `server.mode` changes apply immediately and report
+`restart_required: false`; listener address/port and daemonize/PID changes
+report that a restart is required. The `--maintenance mode` command applies
+its saved value at the next start. The current listener supports one web port;
+dual HTTP/HTTPS ports are not implemented.
+
+The SSL settings resource is available at
+`/api/v1/server/administration/ssl` to an administrator Bearer token. GET
+returns editable listener and Let's Encrypt settings, active certificate source
+and expiry, and no private key or DNS credential values. PATCH accepts a
+partial nested `settings.ssl` object; unknown and secret fields are rejected.
+Changing `ssl.enabled` reports `restart_required`. HTTPS uses a configured or
+discovered certificate when enabled, and DNS-over-TLS uses port 853 when one is
+available. ACME issuance and renewal are not implemented yet.
 
 The MCP endpoint accepts JSON-RPC 2.0 over HTTP `POST` and requires a valid
 administrator Bearer token. It supports `ping`, `tools/list`, and `tools/call`;
@@ -132,12 +165,17 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available, but DNS-over-TLS, I2P listeners and most
+available, but overlay DNS, I2P listeners and most
 authentication, admin, and configuration APIs from AI.md remain unimplemented.
 Metrics exposition and Grafana/Loki status endpoints are available at
 `/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
-Bearer tokens are generated in `secrets.yml`. The administrator metrics
-settings API and complete metric families remain unfinished. The managed Tor
+Bearer tokens are generated in `secrets.yml`. The Metrics administration
+settings API is available at `/api/v1/server/administration/metrics` using GET
+and PATCH. PATCH accepts a `settings` object with the supported metrics
+booleans and an optional `regenerate_tokens` array containing `prometheus`,
+`grafana`, and/or `loki` (the Loki status token). GET masks token values; PATCH
+returns each regenerated token once. Complete metric families remain
+unfinished. The managed Tor
 hidden service starts when enabled and a Tor
 binary is available. The core Server Settings and Network APIs listed above
 are available.
@@ -150,8 +188,9 @@ OpenAPI security scheme. Gateway service instructions on the
 public pages describe intended product behavior; clearnet DNS forwarding is
 wired over HTTPS, UDP, and TCP. The HTTP proxy is available on port 3128 and
 SOCKS5 on port 9050, both with source-range controls; clearnet and onion egress
-use managed Tor, and I2P destinations fail closed. Overlay DNS, DoT, and I2P
-listeners are not available in this build. Tor process status is
+use managed Tor, and I2P destinations fail closed. DNS-over-TLS uses port 853
+when a valid certificate is available; overlay DNS and I2P listeners remain
+unavailable. Tor process status is
 reported by health and Network responses.
 
 The browser consent and preference-save forms require a same-origin request

@@ -34,8 +34,9 @@ required.
 The managed Tor hidden service starts when enabled and its executable is
 available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
-reverse proxy. Built-in TLS, overlay DNS, DNS-over-TLS, and I2P runtime
-services remain unfinished. The HTTP proxy listens on port 3128 and SOCKS5 on
+reverse proxy. HTTPS supports configured certificates, and DNS-over-TLS uses
+port 853 when a valid certificate is available. ACME issuance and renewal,
+overlay DNS, and I2P runtime services remain unfinished. The HTTP proxy listens on port 3128 and SOCKS5 on
 port 9050. Both route clearnet and onion traffic through managed Tor when it is
 available; I2P destinations fail closed. DNS, HTTP proxy, and SOCKS clients
 can be restricted with `dns.allowed_sources`, `http_proxy.allowed_sources`,

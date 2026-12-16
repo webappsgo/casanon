@@ -30,11 +30,12 @@ and `.i2p` questions through separate backends and has no direct-clearnet
 fallback. The app forwards clearnet queries to the system-configured DNS
 servers, retrying configured servers and using TCP when a UDP response is
 truncated. The server exposes this resolver at `/dns-query` and over UDP/TCP;
-UDP/TCP bind to `dns.address` and port 53 by default. Built-in TLS is not
-implemented, so serve `/dns-query` over HTTPS through a trusted TLS-terminating
-reverse proxy. `.onion` and `.i2p` queries currently return DNS SERVFAIL
-because their overlay resolver adapters are not wired; DoT and DNS cache are
-also unfinished. DNS source ranges are configurable
+UDP/TCP bind to `dns.address` and port 53 by default. DNS-over-TLS uses port
+853 when a valid certificate is available. HTTPS can use the same configured
+or discovered certificate; otherwise serve `/dns-query` through a trusted
+TLS-terminating reverse proxy. `.onion` and `.i2p` queries currently return
+DNS SERVFAIL because their overlay resolver adapters are not wired; DNS cache
+is also unfinished. DNS source ranges are configurable
 in `server.yml` or a drop-in with `dns.allowed_sources` and apply to UDP, TCP,
 and DoH. SOCKS access can be restricted with `socks.allowed_sources`.
 
@@ -57,9 +58,12 @@ attempts and active administrator sessions, Go runtime statistics, and system
 CPU/memory/data-directory disk usage when enabled. The Grafana endpoint
 returns an initial dashboard document, and the Loki endpoint reports a disabled
 delivery state. Database query/error, cache and scheduler instrumentation, Loki
-delivery, complete dashboard coverage,
-and administrator configuration are not implemented yet. Keep these endpoints on an internal
-network and do not expose them through a public reverse proxy.
+delivery, and complete dashboard coverage are not implemented yet. The
+administrator Metrics page and Bearer-token API at
+`/api/v1/server/administration/metrics` control endpoint access, collector
+options, and Prometheus, Grafana, and Loki status tokens. The Loki status token
+is distinct from the outbound push credential. Keep these endpoints on an
+internal network and do not expose them through a public reverse proxy.
 
 ## Progressive web app
 

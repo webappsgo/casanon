@@ -35,8 +35,17 @@ includes a per-request absolute sitemap URL when the request origin resolves.
 `/sitemap.xml` lists public content pages and API documentation while excluding
 API routes and paths denied by the robots rules. The required `llms.txt`
 discovery document is served at `/.well-known/llms.txt` and `/llms.txt`.
-Unknown `/.well-known/` paths return 404. The required security.txt endpoint
-and coordinated disclosure workflow are not implemented yet. MCP requires a
+`/.well-known/security.txt` publishes the GitHub private vulnerability
+reporting URL, the request-origin disclosure policy URL, and an expiry one
+year after generation. An operator file at
+`{data_dir}/web/.well-known/security.txt` replaces the generated body for
+clearnet requests; Tor requests use the generated onion-only variant, which
+does not read the operator file. The endpoint is available without
+authentication over GET and HEAD; unsupported methods receive 405. Tor
+requests receive onion URLs and the optional `tor.contact_email` instead of
+the clearnet GitHub contact. Contact-form, email, PGP, and the coordinated
+disclosure workflow remain unfinished. Unknown `/.well-known/` paths return
+404. MCP requires a
 valid Bearer token on every request. Browser Origins must match an own origin,
 a configured public origin, or an explicit CORS allow-list entry; wildcard
 CORS does not authorize MCP. Cookies do not authenticate it.

@@ -53,6 +53,40 @@ The current file loader reads these keys:
 | `web.cors` | CORS policy: `*` allows all origins without credentials; a comma-separated list can include origins, `fqdn`, or `remote` and adds HTTPS `DOMAIN` entries plus trusted-proxy-learned origins; an empty string disables CORS headers |
 | `page.help.content` | Optional Markdown content for `/server/help`; an empty value uses the built-in Help content |
 | `page.help.mcp` | Markdown project section for MCP help; first-run `server.yml` includes the Casanon default, and older configs without a value use the generated section |
+| `notify.email.smtp_host` | SMTP relay host; an empty value enables local relay detection |
+| `notify.email.smtp_port` | SMTP port; defaults to `587` |
+| `notify.email.smtp_username` | Optional SMTP authentication username |
+| `notify.email.smtp_tls` | `auto`, `starttls`, `tls`, or `none`; defaults to `auto` |
+| `notify.email.from_name` | Sender display name; defaults to the application title |
+| `notify.email.from_email` | Sender mailbox; defaults to `no-reply@{fqdn}` |
+
+The SMTP password is stored only as `notify.email.smtp_password` in the private
+`secrets.yml` file. Do not put it in `server.yml`, drop-ins, or a command-line
+argument. The Email page writes relay settings to the configuration layer that
+supplies them and writes password changes to `secrets.yml`.
+
+SMTP environment variables seed configuration only when `server.yml` is first
+created: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`,
+`SMTP_FROM_NAME`, and `SMTP_FROM_EMAIL`. The password is seeded into
+`secrets.yml`; the other values go into `server.yml`. Later environment changes
+do not override the saved settings.
+
+At startup and after an Email settings change, the server performs an SMTP
+handshake. A configured but unreachable relay disables email with a warning;
+it does not stop startup or reject a settings save. If `smtp_host` is empty,
+the server probes local SMTP candidates in priority order and keeps a successful
+host in memory for that process. No discovered value is written to a file.
+Email is unavailable when no relay responds, and messages are neither queued
+nor attempted while unavailable.
+
+With `smtp_tls: auto`, port `465` uses implicit TLS. Other ports start with a
+plain SMTP greeting and `EHLO`, then use STARTTLS when the relay offers it.
+Explicit `starttls` requires a successful upgrade; `tls` uses implicit TLS on
+the selected port; `none` uses a plain SMTP connection. SMTP credentials are
+sent only after TLS is established. TLS certificate verification is relaxed
+only when the configured host is a private, loopback, link-local, or
+shared-address-space IP literal; hostnames remain verified even when they
+resolve to private addresses.
 
 Set `DOMAIN` to a comma-separated list of public hostnames when generated
 absolute URLs need a configured host. A trusted proxy's validated forwarded
@@ -112,15 +146,32 @@ The authenticated Server Settings page and its Bearer-token API expose the six
 currently supplies each key (`server.yml` by default, or its overriding
 drop-in) with an atomic private-file replacement. Values overridden by `LISTEN`,
 `PORT`, `MODE`, `--address`, `--port`, `--mode`, or `--daemon` are read-only.
-Listener and process changes require a restart; the settings API reports
-`restart_required` after a successful patch. Proxy settings are managed on the
-Network page and API; saves take effect immediately and are resolved again
-from the merged config layers, so an empty or invalid drop-in continues to
-fall back to the lower layer.
-The current listener supports one HTTP port only. Dual HTTP/HTTPS ports and
-TLS listener setup remain unfinished, so the settings form and API reject a
-comma-separated port value instead of saving a configuration the runtime
-cannot start.
+Listener address/port and daemonize/PID changes require a restart; changing
+`server.mode` through the admin settings page or API applies immediately and
+does not set `restart_required`. The `--maintenance mode` command reports that
+its saved value takes effect at the next start. Proxy settings are managed on
+the Network page and API; saves take effect immediately and are resolved again
+from the merged config layers, so an empty or invalid drop-in continues to fall
+back to the lower layer.
+The current listener supports one web port only; dual HTTP/HTTPS ports remain
+unfinished. With `ssl.enabled: true`, the web listener uses TLS. The runtime
+loads a valid `ssl.cert`/`ssl.key` pair first, then searches the system
+Let's Encrypt directory and the configured Let's Encrypt and local certificate
+directories in the AI.md order. Certificate names must match the first `DOMAIN`
+host when set, otherwise `server.fqdn`, and
+the certificate must be current. DNS-over-TLS uses port 853 and the same
+certificate when lookup succeeds; without one, the web server stays HTTP when
+`ssl.enabled` is false and DoT is unavailable.
+
+The SSL/TLS page and its authenticated API persist `ssl.enabled` and the
+`ssl.letsencrypt.enabled`, `email`, `staging`, `challenge`, `dns_provider`,
+and `domains` settings to the supplying configuration layer. Defaults are
+disabled HTTPS, disabled Let's Encrypt, `http-01`, and an empty domain list.
+The runtime applies `ssl.enabled`, `ssl.cert`, `ssl.key`, and
+`ssl.min_version`. Let's Encrypt settings are loaded for display and
+persistence, but issuance and renewal are not implemented yet. DNS credentials
+are not part of this general settings resource; the dedicated encrypted
+credential workflow is still unfinished.
 
 The built-in scheduler runs in the server process and writes its task state to
 `server.db`. Its activity is written to `scheduler.log` under the configured
@@ -204,6 +255,11 @@ effect immediately after a successful save.
 | `socks.address` | `[::]` | Public SOCKS5 listener address. |
 | `socks.port` | `9050` | Public SOCKS5 listener port. |
 | `socks.allowed_sources` | `[]` | IP addresses or CIDRs allowed to use SOCKS5. Empty allows all clients. |
+| `ssl.enabled` | `false` | Serve HTTPS on the web listener using the configured or discovered certificate. |
+| `ssl.cert` | `""` | Optional manual PEM certificate path; relative paths are under `config.dir/ssl`. |
+| `ssl.key` | `""` | Optional separate PEM private-key path; relative paths are under `config.dir/ssl`. Empty uses a key embedded in `ssl.cert`. |
+| `ssl.min_version` | `TLS1.2` | Minimum TLS version (`TLS1.2` or `TLS1.3`). |
+| `ssl.letsencrypt.enabled` | `false` | Request and renew certificates through Let's Encrypt; issuance is not implemented yet. |
 
 `DNS_PORT`, `HTTP_PROXY_PORT`, and `SOCKS_PORT` override the respective listener
 ports on every start. Address, enabled state, port, and source-range changes
@@ -219,10 +275,11 @@ servers. The UDP/TCP listeners bind to `dns.address`. On Unix systems, system
 DNS servers come from `/etc/resolv.conf`; on Windows, they come from the configured
 network interfaces. Casanon tries each configured server and retries over TCP
 when a UDP reply is truncated. `dns.allowed_sources` supports individual IPs
-and CIDRs; an empty list allows IPv4 and IPv6 clients. There is no separate upstream setting in
-`server.yml`. `.onion` and `.i2p` queries return DNS SERVFAIL until their
-overlay resolvers are implemented. DNS-over-TLS is not yet available. The DNS
-bind address is configurable.
+and CIDRs; an empty list allows IPv4 and IPv6 clients. There is no separate
+upstream setting in `server.yml`. `.onion` and `.i2p` queries return DNS
+SERVFAIL until their overlay resolvers are implemented. DNS-over-TLS is
+available on port 853 when certificate lookup succeeds, and uses the same
+source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 
 ## Metrics
 
@@ -237,8 +294,12 @@ bind address is configurable.
 | `metrics.size_buckets` | `[100, 1000, 10000, 100000, 1000000, 10000000]` | Increasing positive HTTP request/response histogram bounds in bytes. |
 
 Prometheus, Grafana, and Loki service tokens are generated into `secrets.yml`
-when absent. The administrator metrics settings page and API are not implemented
-yet; configure these values in `server.yml` or a drop-in.
+when absent. The authenticated Metrics page can update endpoint, alias,
+authentication, and collector settings. Collector selection takes effect after
+restart. Prometheus, Grafana, and Loki status tokens can be replaced or
+regenerated there; the Loki status token is separate from the outbound push
+credential. Each new value is shown once. The Bearer-token API is available at
+`/api/v1/server/administration/metrics` and returns regenerated credentials once.
 
 ## Paths
 

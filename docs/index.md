@@ -4,10 +4,12 @@ Casanon is a self-hosted gateway for Tor, I2P, and clearnet destinations. The
 current server includes server-rendered home, about, privacy, terms, help, and
 preferences pages, health endpoints, OpenAPI discovery, initial administrator
 setup, a command-line health client, an optional managed Tor hidden service, and
-clearnet DNS forwarding through the system resolver over UDP, TCP, and the
-`/dns-query` DoH endpoint.
-DNS-over-TLS, overlay DNS, HTTP proxy, I2P, and many administration
-workflows described in the product specification remain unfinished.
+clearnet DNS forwarding through the system resolver over UDP, TCP, DNS-over-TLS
+when a valid certificate is available, and the `/dns-query` DoH endpoint.
+Overlay DNS, I2P routing, and many administration workflows
+described in the product specification remain unfinished. The HTTP forward
+proxy and SOCKS listeners are available, but the gateway is not ready for
+public operation while overlay resolution and bandwidth limits are missing.
 
 ## Documentation
 
@@ -32,15 +34,17 @@ included in portable preference links. Health is available at
 `/server/docs/graphql`. `/robots.txt` and `/sitemap.xml` expose generated
 crawler metadata for public pages. AI discovery is available at
 `/.well-known/llms.txt` and `/llms.txt`; authenticated API tools are available
-through the MCP endpoint at `/mcp`.
+through the MCP endpoint at `/mcp`. The RFC 9116 security contact file is
+available at `/.well-known/security.txt`.
 
 The homepage sections follow the product facts in `IDEA.md`. The public About,
 Privacy, Terms, and Help pages describe the product and current web behavior.
 The managed Tor hidden service starts when `tor.enabled` is true and a Tor
 binary is available. Clearnet DNS-over-HTTPS uses the host's configured DNS
-servers; UDP/TCP listeners use port 53 by default. Built-in TLS, DoT, and
-overlay DNS remain unfinished. Serve `/dns-query` over HTTPS through a trusted
-TLS-terminating reverse proxy. The SOCKS5 listener is available on port 9050
+servers; UDP/TCP listeners use port 53 by default, and DoT uses port 853 when a
+valid certificate is available. HTTPS can use a configured certificate; ACME
+issuance and renewal remain unfinished. If TLS terminates at a trusted reverse
+proxy, serve `/dns-query` through that proxy. The SOCKS5 listener is available on port 9050
 with Tor egress for clearnet and onion destinations; I2P destinations fail
 closed. The HTTP proxy is available; I2P runtime services are unfinished. The Privacy page
 does not yet load deployment-specific

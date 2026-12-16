@@ -196,6 +196,9 @@ effect immediately after a successful save.
 | `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
 | `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
 | `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. Configure in `server.yml` or a drop-in. |
+| `socks.address` | `[::]` | Public SOCKS5 listener address. |
+| `socks.port` | `9050` | Public SOCKS5 listener port. |
+| `socks.allowed_sources` | `[]` | IP addresses or CIDRs allowed to use SOCKS5. Empty allows all clients. |
 
 `DNS_PORT` overrides `dns.port` on every start. Address, enabled state, port,
 and source-range changes take effect after restart. UDP/TCP listeners are disabled with

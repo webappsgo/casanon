@@ -113,11 +113,10 @@ currently supplies each key (`server.yml` by default, or its overriding
 drop-in) with an atomic private-file replacement. Values overridden by `LISTEN`,
 `PORT`, `MODE`, `--address`, `--port`, `--mode`, or `--daemon` are read-only.
 Listener and process changes require a restart; the settings API reports
-`restart_required` after a successful patch. The rest of AI.md's server settings
-and APIs are not implemented yet. The same page and API expose
-`proxy.trusted` and `proxy.ip_header`; proxy saves take effect immediately and
-are resolved again from the merged config layers, so an empty or invalid
-drop-in continues to fall back to the lower layer.
+`restart_required` after a successful patch. Proxy settings are managed on the
+Network page and API; saves take effect immediately and are resolved again
+from the merged config layers, so an empty or invalid drop-in continues to
+fall back to the lower layer.
 The current listener supports one HTTP port only. Dual HTTP/HTTPS ports and
 TLS listener setup remain unfinished, so the settings form and API reject a
 comma-separated port value instead of saving a configuration the runtime
@@ -186,8 +185,8 @@ nearest valid hop to its right. Other pinned headers provide one address.
 Headers are accepted only from trusted peers. The resolved canonical address
 is used for login rate limiting and audit/session IP records. A proxy using a
 single-value header must overwrite it rather than pass through client input.
-Both proxy settings are available on the authenticated Server Settings page
-and take effect immediately after a successful save.
+Both proxy settings are available on the authenticated Network page and take
+effect immediately after a successful save.
 
 ## DNS forwarding
 

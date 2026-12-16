@@ -32,8 +32,8 @@ The current API version is `v1`.
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
-| GET | `/api/v1/server/administration/settings` | Read editable process and trusted-proxy settings with their configuration file sources; administrator Bearer token required |
-| PATCH | `/api/v1/server/administration/settings` | Partially update those settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
+| GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/network/tor` | Tor configuration action; currently returns `409 TOR_UNAVAILABLE` |
 | POST | `/api/v1/server/administration/network/tor/validate` | Validate a Tor configuration; currently returns `409 TOR_UNAVAILABLE` |
@@ -124,7 +124,7 @@ proxy, Tor, and I2P status. `PATCH` accepts `address`, `port`, and
 `trusted_proxies`; the latter has optional `additional` (up to 256 IP/CIDR
 entries, replacing the list) and `client_ip_header` (`auto` or an HTTP token
 header name up to 64 characters). Trusted proxy changes apply immediately.
-Listener address/port and DNS enablement changes set `restart_required` in the successful response.
+Listener address/port changes set `restart_required` in the successful response. DNS listener and source-range settings are configured in `server.yml` or a drop-in.
 Invalid proxy entries return `422` and identify their array index. The
 session-authenticated page and CSRF-protected form are at
 `/server/administration/network`.

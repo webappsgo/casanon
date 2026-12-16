@@ -52,11 +52,10 @@ generated, it is displayed once on an interactive startup terminal or
 container stdout; later starts do not display it again.
 
 The Server Settings page exposes `server.address`, `server.port`,
-`server.mode`, `server.fqdn`, `server.daemonize`, `server.pid`,
-`proxy.trusted`, and `proxy.ip_header`. It shows the configuration source for
-each value, makes environment- and flag-overridden values read-only, and saves
-changes to the file supplying the value. Listener and process options require
-a restart. Trusted proxy and client IP header changes apply immediately. Dual
+`server.mode`, `server.fqdn`, `server.daemonize`, and `server.pid`. It shows
+the configuration source for each value, makes environment- and
+flag-overridden values read-only, and saves changes to the file supplying the
+value. Listener and process options require a restart. Dual
 HTTP/HTTPS ports are not available because the current runtime has no TLS
 listener. Other dashboard links remain planned; DNS, Tor, I2P, backups,
 metrics, and security settings are not configurable from those pages yet. The

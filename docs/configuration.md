@@ -196,22 +196,25 @@ and take effect immediately after a successful save.
 | `dns.enabled` | `true` | Enables the raw DNS UDP/TCP listener. |
 | `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
 | `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
+| `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. |
 
 `DNS_PORT` overrides `dns.port` on every start. Address, enabled state, and port
-changes require a restart. UDP/TCP listeners are disabled with
+changes require a restart. Source-range changes apply immediately. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
 application does not yet provide built-in TLS, so configure a trusted reverse
-proxy to serve that endpoint over HTTPS.
+proxy to serve that endpoint over HTTPS. The DNS source policy applies to DoH,
+using the resolved client IP only when the HTTP peer is trusted.
 
 The DNS-over-HTTPS endpoint at `/dns-query` and the UDP/TCP listeners (port 53
 by default) forward clearnet DNS wire messages to the operating system's configured DNS
 servers. The UDP/TCP listeners bind to `dns.address`. On Unix systems, system
 DNS servers come from `/etc/resolv.conf`; on Windows, they come from the configured
 network interfaces. Casanon tries each configured server and retries over TCP
-when a UDP reply is truncated. There is no separate upstream setting in
+when a UDP reply is truncated. `dns.allowed_sources` supports individual IPs
+and CIDRs; an empty list allows IPv4 and IPv6 clients. There is no separate upstream setting in
 `server.yml`. `.onion` and `.i2p` queries return DNS SERVFAIL until their
 overlay resolvers are implemented. DNS-over-TLS is not yet available. The DNS
-bind address is configurable; listener source-range controls are unfinished.
+bind address is configurable.
 
 ## Paths
 

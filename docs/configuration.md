@@ -3,8 +3,9 @@
 At startup, Casanon creates private configuration files and directories. The
 main file is `server.yml`; YAML files in `server.d/` are merged in filename
 order, and `secrets.yml` is loaded after those files. The config directory and
-files are restricted to the current user. Invalid settings are not all rejected
-yet, so use only the settings listed here.
+files are restricted to the current user. Supported settings are validated;
+invalid values generally fall back to defaults or a lower-priority layer and
+are logged.
 
 ## Supported settings
 
@@ -53,6 +54,40 @@ The current file loader reads these keys:
 | `web.cors` | CORS policy: `*` allows all origins without credentials; a comma-separated list can include origins, `fqdn`, or `remote` and adds HTTPS `DOMAIN` entries plus trusted-proxy-learned origins; an empty string disables CORS headers |
 | `page.help.content` | Optional Markdown content for `/server/help`; an empty value uses the built-in Help content |
 | `page.help.mcp` | Markdown project section for MCP help; first-run `server.yml` includes the Casanon default, and older configs without a value use the generated section |
+| `privacy.data.sold` | Whether the instance reports that data is sold or shared for value; defaults to `false` |
+| `privacy.data.stored_on_server` | Read-only fact shown on the Privacy page; defaults to `true` |
+| `privacy.data.sharing` | List of configured sharing conditions, timing, and data involved |
+| `privacy.retention.period` | Operator-supplied retention statement |
+| `privacy.retention.export_available`, `privacy.retention.deletion_available` | Whether the Privacy page says export or deletion is available; defaults to `true` |
+| `privacy.consent.*` | Consent banner message(s), policy link and version, button labels, and preference controls |
+| `privacy.cookies.preferences_enabled`, `privacy.cookies.analytics_enabled` | Whether visitors may opt into these cookie categories; both default to `true` |
+| `privacy.third_party.services` | Operator-supplied third-party service, purpose, data sent, and HTTPS policy URL entries |
+| `notify.webui.position` | Toast location: `top-right` (default), `top-left`, `bottom-right`, or `bottom-left` |
+| `notify.webui.duration`, `notify.webui.warning_duration` | Automatic toast dismissal durations in seconds; defaults are 3 and 5, and `0` disables automatic dismissal |
+| `geoip.deny_countries`, `geoip.allow_countries` | Country-code deny list and optional allow-only list; both default to empty |
+| `geoip.unknown_behavior`, `geoip.tor_behavior` | Policy for unknown locations and Tor requests; both default to `allow` |
+| `geoip.content_restrictions` | Country-code keyed content restriction lists |
+| `geoip.presets` | Named country-code lists available on the GeoIP admin page |
+| `security.blocklists.enabled` | Enable blocklist enforcement; defaults to `true` |
+| `security.blocklists.auto_update` | Update enabled sources on schedule; defaults to `true` |
+| `security.blocklists.action` | `reject` with HTTP 403 (default) or `drop` the connection |
+| `security.blocklists.reject_message` | Optional custom rejection text; empty uses the translated forbidden message |
+| `security.blocklists.log_blocked` | Log blocked requests; defaults to `true` |
+| `security.blocklists.extra_sources` | Additional validated IP/domain blocklist sources; the built-in source remains active |
+| `security.ip_block.*` | Persistent IP-block enablement, offense escalation, initial/maximum durations, and released/expired history retention |
+| `security.account_lockout.*` | Soft-lock, hard-lock, and permanent-lock attempt thresholds and windows |
+| `limit.*` | Runtime request budgets and windows for read, write, health, strict, failed-authentication, file-upload, and global-burst classes |
+| `web.csp.enabled`, `web.hsts.enabled`, `web.hsts.max_age_seconds` | Browser policy headers and HSTS duration; editable from the Security settings page |
+| `page.contact.enabled` | Enable the private report form and its API; defaults to `true` |
+| `page.contact.captcha` | Anonymous form challenge provider: `simple` (default), `recaptcha`, or `hcaptcha`; incomplete provider credentials fall back to `simple` |
+| `page.contact.captcha_site_key` | Public widget key for reCAPTCHA or hCaptcha |
+| `page.contact.success_message` | Message shown after a standard contact report is accepted |
+| `contact.admin.email` | Private server-operator recipient; defaults to `webmaster@{fqdn}` and is never shown publicly |
+| `contact.security.email` | Security-report recipient; defaults to `security@{fqdn}` and is used as the optional `security.txt` mail contact |
+| `contact.abuse.email` | Optional abuse/DMCA recipient; falls back to `contact.general.email`, then the private admin recipient |
+| `contact.general.email` | Optional public general address and fallback recipient; not used as a public form type |
+| `contact.dpo.name`, `contact.dpo.email` | Optional data protection officer identity; privacy report delivery falls back to general, then admin |
+| `contact.<role>.webhooks_<transport>` | Optional role notification endpoints for `telegram`, `discord`, `slack`, or `generic`; webhook URLs and their `_secret` values belong in `secrets.yml` |
 | `notify.email.smtp_host` | SMTP relay host; an empty value enables local relay detection |
 | `notify.email.smtp_port` | SMTP port; defaults to `587` |
 | `notify.email.smtp_username` | Optional SMTP authentication username |
@@ -64,6 +99,15 @@ The SMTP password is stored only as `notify.email.smtp_password` in the private
 `secrets.yml` file. Do not put it in `server.yml`, drop-ins, or a command-line
 argument. The Email page writes relay settings to the configuration layer that
 supplies them and writes password changes to `secrets.yml`.
+
+The contact form offers abuse, DMCA, and privacy reports only. Security
+reports are accepted through the rotating link published by `/server/security`
+and `/.well-known/security.txt`. Contact CAPTCHA secrets belong in
+`secrets.yml` as `page.contact.captcha_secret_key`; `security.encryption_key`
+and webhook URLs/secrets are also private values. The built-in `simple`
+challenge works without JavaScript or third-party requests. Provider CAPTCHA
+verification fails closed, and Tor/I2P requests always use the local simple
+challenge.
 
 SMTP environment variables seed configuration only when `server.yml` is first
 created: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`,
@@ -175,8 +219,11 @@ credential workflow is still unfinished.
 
 The built-in scheduler runs in the server process and writes its task state to
 `server.db`. Its activity is written to `scheduler.log` under the configured
-log directory. The current runtime registers `database_check` every minute,
-`session_cleanup` every 15 minutes, and `token_cleanup` every 15 minutes.
+log directory. The current runtime registers `geoip_update` Sundays at 03:00,
+`blocklist_update` daily at 04:00, `database_check` every minute,
+`session_cleanup` every 15 minutes, `token_cleanup` every 15 minutes,
+`ip_block_cleanup` every minute, and `security_cleanup` daily at 03:30.
+Blocklist updates run only when blocklists and automatic updates are enabled.
 Schedules support standard five-field cron expressions and `@every` intervals
 of at least 10 seconds. Schedule edits made in the authenticated admin page or
 API are persisted in `server.db` and loaded at startup. Other AI.md scheduled
@@ -263,7 +310,11 @@ effect immediately after a successful save.
 
 `DNS_PORT`, `HTTP_PROXY_PORT`, and `SOCKS_PORT` override the respective listener
 ports on every start. Address, enabled state, port, and source-range changes
-take effect after restart. UDP/TCP listeners are disabled with
+take effect after restart. Ordinary DNS queries are forwarded to the system-
+configured resolver. `.onion` queries use the managed Tor DNSPort and `.i2p`
+queries use the local I2P SAM address book. Unknown overlay names return
+NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P destinations
+do not synthesize A/AAAA records. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
 application can serve HTTPS and DNS-over-TLS with a valid configured or
 discovered certificate; otherwise configure a trusted reverse proxy to serve
@@ -271,15 +322,17 @@ DoH over HTTPS. The DNS source policy applies to DoH,
 using the resolved client IP only when the HTTP peer is trusted.
 
 The DNS-over-HTTPS endpoint at `/dns-query` and the UDP/TCP listeners (port 53
-by default) forward clearnet DNS wire messages to the operating system's configured DNS
-servers. The `.onion` and `.i2p` resolver adapters are not wired into the app,
-so those names currently receive SERVFAIL. The UDP/TCP listeners bind to `dns.address`. On Unix systems, system
-DNS servers come from `/etc/resolv.conf`; on Windows, they come from the configured
-network interfaces. Casanon tries each configured server and retries over TCP
-when a UDP reply is truncated. `dns.allowed_sources` supports individual IPs
-and CIDRs; an empty list allows IPv4 and IPv6 clients. There is no separate
-upstream setting in `server.yml`. `.onion` and `.i2p` queries return DNS
-SERVFAIL until their overlay resolvers are implemented. DNS-over-TLS is
+by default) forward ordinary DNS wire messages to the operating system's
+configured DNS servers. On Unix systems, system DNS servers come from
+`/etc/resolv.conf`; on Windows, they come from the configured network
+interfaces. Casanon tries each configured server and retries over TCP when a
+UDP reply is truncated. There is no separate upstream setting in `server.yml`.
+The `.onion` resolver uses the managed Tor DNSPort and `.i2p` uses the local
+I2P SAM address book. Unknown overlay names return NXDOMAIN; unavailable
+overlay resolvers return SERVFAIL. Known I2P destinations do not synthesize
+A/AAAA records. The UDP/TCP listeners bind to
+`dns.address`. `dns.allowed_sources` supports individual IPs and CIDRs; an
+empty list allows IPv4 and IPv6 clients. DNS-over-TLS is
 available on port 853 when certificate lookup succeeds, and uses the same
 source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 

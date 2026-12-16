@@ -35,7 +35,14 @@ client uses a valid locale from `LANG`. `--debug` prints request details to
 stderr. `--color` accepts `auto`, `on`, or `off`; a non-empty `NO_COLOR` always
 disables ANSI, and redirected output is never colored.
 
+For health requests, the client tries `server.primary` first and then each
+valid URL in `server.cluster` after a connection failure or server-side 5xx
+response. It does not fail over for authentication or other 4xx responses.
+Successful health responses refresh `server.cluster` from `cluster.nodes`
+without changing `server.primary`. The config file is atomically replaced with
+mode `0600` when discovered nodes are saved.
+
 `--shell completions SHELL` and `--shell init SHELL` provide shell integration
 for bash, zsh, fish, and PowerShell. The complete Cobra/Viper command tree,
-interactive TUI/GUI, server login flow, cluster discovery and failover,
-self-update, and command parity remain unfinished.
+interactive TUI/GUI, server login flow, server address autodiscovery, primary
+promotion, self-update, and command parity remain unfinished.

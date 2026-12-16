@@ -4,10 +4,15 @@ The server supports first-run setup, administrator login, a protected
 dashboard, server and network settings, Scheduler, Email, SSL/TLS, Metrics,
 Logs, Web settings, Tor and I2P status pages, backup management, notification
 policy settings, administrator preferences, server-admin invites and account
-management, and sign-out. The `updates`, `network/geoip`, `security/auth`, and
-`security/firewall` pages still need their complete workflows. Backup creation, listing, verification,
+management, and sign-out. Security pages cover policy overview, security
+settings, rate limits, API tokens, firewall status, blocked IPs, allowlists,
+and locked administrator accounts. Backup creation, listing, verification,
 download, deletion, password, and retention settings are implemented; safe
-restore lifecycle handling is not yet available.
+restore lifecycle handling is not yet available. Updates and authentication
+settings still need their complete workflows.
+
+Every admin page shares a footer linking to server information and the project
+documentation. Its status indicator reflects the page's current health status.
 
 ## First-run setup
 
@@ -26,7 +31,7 @@ The default configuration directory is platform-specific. See
 
 Use `/server/auth/login` to sign in. The login page uses the public site shell,
 and authenticated pages use a separate administration shell and stylesheet at
-`/static/admin.css`. The default protected root is `/server/administration`;
+`/static/css/admin.css`. The default protected root is `/server/administration`;
 `server.admin_path` can change that path. The public site does not link to the
 administration path. Unauthenticated requests to protected routes go to the
 shared login form.
@@ -95,6 +100,14 @@ API at `/api/v1/server/administration/notifications` reads and updates the
 same six policy fields; SMTP credentials are not returned by this resource and
 remain on the Email page.
 
+The page also sets the WebUI toast position and success/info and warning
+durations. The shared toast container appears in public and admin pages. Browser-side
+actions can use `showToast(message, type)` with `success`, `info`, `warning`, or
+`error`; visible notifications are capped at five, can be dismissed by click or
+Escape, and use `notify.webui.duration` and
+`notify.webui.warning_duration` for automatic dismissal. Error notifications
+remain until dismissed.
+
 The Administrators page at `/server/administration/admins` shows the signed-in
 administrator's own account, an aggregate administrator count, and only the
 invitations that administrator created. New invite tokens are stored as
@@ -144,6 +157,18 @@ configuration layer that supplies each value and applied to the running
 server. Help Markdown is escaped and rendered through the server's restricted
 Markdown renderer.
 
+## Security keypair
+
+`/server/administration/security/keypair` manages the project OpenPGP key used
+for security reports. It can generate the initial keypair, import or export
+the private key, rotate or delete the key, and republish the public key to
+configured keyservers. Sensitive actions require fresh administrator
+authentication, the action-specific confirmation phrase, and a reason; the
+attempt is audited, and export is limited to once per hour per administrator.
+An imported key with a different project identity requires an explicit,
+audited override. Keyserver retry state is persisted and retried by the
+scheduler every 15 minutes.
+
 ## Administrator API tokens
 
 `/server/administration/security/tokens` lists the signed-in administrator's
@@ -184,17 +209,34 @@ received from a trusted proxy can use the configured client IP header. Proxy
 changes apply immediately; listener changes require a restart. The Bearer-token API is at
 `/api/v1/server/administration/network`.
 
+The Blocklists page at `/server/administration/network/blocklists` manages IP
+and domain sources, their formats and enable state, update actions, and the
+enforcement policy. The page shows the total rule count, active source count,
+and blocks during the current day. Administrators can check an IP against the
+loaded lists. The GeoIP page at `/server/administration/network/geoip` manages
+country allow/deny rules, unknown-location and Tor behavior, content
+restrictions, and named country presets. It displays installed database
+status and offers a manual update action. If the GeoIP database is unavailable,
+country checks fail open; GeoIP is a risk policy and does not replace
+authentication. The corresponding Bearer-token APIs are listed in [API](api.md).
+
 ## Scheduler
 
 `/server/administration/scheduler` shows the registered tasks, persisted
 status, schedule, next and last run, success and failure counts, and up to 100
 recent runs for each task. The page has a session- and CSRF-protected
-**Run now** form. The current runtime registers database check, administrator
-session cleanup, and API token cleanup. Their schedules can be edited through
-session- and CSRF-protected forms. Tasks marked as optional by their runtime
-definitions can also be enabled or disabled; the currently registered tasks
-are required and cannot be disabled. The Bearer-token API supports task list,
-detail, paginated history, Run now, task settings updates, and enable/disable
+**Run now** form. The current runtime registers PGP keyserver retry, GeoIP
+database update, blocklist update, database check, administrator session
+cleanup, API token cleanup, expired IP-block cleanup, and daily security
+cleanup. GeoIP updates default to Sundays at 03:00; blocklist updates default
+to daily at 04:00; blocklist updates are enabled only when blocklists and
+auto-update are enabled.
+Database checks run every minute; administrator session and token cleanup run
+every 15 minutes, IP-block cleanup every minute, and security cleanup daily.
+The schedules can be edited through session- and CSRF-protected forms. GeoIP
+and blocklist updates can be enabled or disabled; database checks and cleanup
+tasks are required. The Bearer-token API supports task list, detail, paginated
+history, Run now, task settings updates, and enable/disable
 routes at `/api/v1/server/administration/scheduler` and its task-specific
 subroutes. Five-field cron schedules accept numeric values, lists, ranges, and
 steps; month and weekday names are also accepted case-insensitively (for

@@ -243,3 +243,4 @@ Other HTTP API routes are defined by AI.md.
 | Method | Path | Page or action | Auth | Purpose | Form fields / paired API route |
 |--------|------|---------------|------|---------|--------------------------------|
 | GET | `/server/about` | About the gateway | None | Explain the gateway and its privacy model | N/A |
+| POST | `/server/administration/security/locked-accounts/{kind}/{id}/unlock` | Unlock a locked administrator account | Administrator session and CSRF token | Release the selected soft, hard, or permanent administrator lock and record the security audit event | `csrf`, `kind`, `id`; no separate public API route |

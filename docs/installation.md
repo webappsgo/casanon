@@ -36,7 +36,9 @@ available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. HTTPS supports configured certificates, and DNS-over-TLS uses
 port 853 when a valid certificate is available. ACME issuance and renewal,
-overlay DNS and aggregate bandwidth accounting remain unfinished. The HTTP
+DNS cache, full RFC conformance coverage, and aggregate bandwidth accounting
+remain unfinished. `.onion` DNS uses the managed Tor DNSPort and `.i2p` DNS
+uses the local SAM address book. The HTTP
 proxy listens on port 3128 and SOCKS5 on port 9050. Both route clearnet and
 onion traffic through managed Tor and `.i2p` destinations through the active
 I2P SAM session; unavailable providers fail closed. DNS, HTTP proxy, and SOCKS clients

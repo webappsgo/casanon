@@ -37,8 +37,10 @@ resolver at `/dns-query` and over UDP/TCP;
 UDP/TCP bind to `dns.address` and port 53 by default. DNS-over-TLS uses port
 853 when a valid certificate is available. HTTPS can use the same configured
 or discovered certificate; otherwise serve `/dns-query` through a trusted
-TLS-terminating reverse proxy. `.onion` and `.i2p` queries currently return
-DNS SERVFAIL because their overlay resolver adapters are not wired; DNS cache
+TLS-terminating reverse proxy. `.onion` queries use the managed Tor DNSPort
+and `.i2p` queries use the local I2P SAM address book. Unknown overlay names
+return NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P
+destinations do not synthesize A/AAAA records. DNS cache
 is also unfinished. DNS source ranges are configurable
 in `server.yml` or a drop-in with `dns.allowed_sources` and apply to UDP, TCP,
 and DoH. SOCKS access can be restricted with `socks.allowed_sources`.

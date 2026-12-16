@@ -4,7 +4,8 @@ The current server applies bounded HTTP timeouts, a 10 MiB request-body cap,
 a CPU-scaled concurrency limit, baseline browser security headers, URL
 canonicalization, path traversal rejection, and UUID request IDs. The initial
 setup and administrator login use one-time setup credentials, password
-hashing, CSRF checks, session cookies, and login throttling. Administrator
+hashing, CSRF checks, session cookies, per-IP rate limits, and persistent
+account lockout and IP-block enforcement. Administrator
 Bearer tokens are stored as SHA-256 hashes, scoped to their owner, and checked
 for expiration and scope on each request. Profile-token creation and operator
 token regeneration require fresh authentication. Operator credentials live in
@@ -17,11 +18,11 @@ dedicated loopback listener with PROXY-protocol circuit IDs; the application
 uses the circuit marker instead of a client IP, ignores forwarded host and
 scheme headers, emits HTTP onion origins, and keeps cookies `Secure`. The
 onion address is advertised to clearnet browsers only when `tor.expose` is
-enabled. Public Tor pages render external targets as plain text, and
-administrator scheduler and server-information timestamps use UTC. Several
-controls required by AI.md, including the complete
-authorization matrix, global rate limits, audit-event coverage, and secret
-lifecycle management, remain unfinished.
+enabled. Public Tor pages render external targets as plain text. Administrator
+security settings include rate-limit budgets, CSP/HSTS controls, account-lockout
+thresholds, IP-block escalation, and the administrator path. Further
+authorization, audit-event, and secret-lifecycle requirements remain tracked
+in the implementation backlog.
 
 Health output is public and contains component states, version/build
 information, runtime mode, and aggregate counters. It does not expose client
@@ -30,22 +31,51 @@ to public responses.
 
 ## Security reporting
 
-`/robots.txt` is generated from `web.robots.allow` and `web.robots.deny`. It
-includes a per-request absolute sitemap URL when the request origin resolves.
-`/sitemap.xml` lists public content pages and API documentation while excluding
-API routes and paths denied by the robots rules. The required `llms.txt`
-discovery document is served at `/.well-known/llms.txt` and `/llms.txt`.
-`/.well-known/security.txt` publishes the GitHub private vulnerability
-reporting URL, the request-origin disclosure policy URL, and an expiry one
-year after generation. An operator file at
-`{data_dir}/web/.well-known/security.txt` replaces the generated body for
-clearnet requests; Tor requests use the generated onion-only variant, which
-does not read the operator file. The endpoint is available without
-authentication over GET and HEAD; unsupported methods receive 405. Tor
-requests receive onion URLs and the optional `tor.contact_email` instead of
-the clearnet GitHub contact. Contact-form, email, PGP, and the coordinated
-disclosure workflow remain unfinished. Unknown `/.well-known/` paths return
-404. MCP requires a
-valid Bearer token on every request. Browser Origins must match an own origin,
-a configured public origin, or an explicit CORS allow-list entry; wildcard
-CORS does not authorize MCP. Cookies do not authenticate it.
+Security reports use GitHub private vulnerability reporting as the primary
+channel. `/.well-known/security.txt` and `/server/security` publish the
+GitHub URL, a rotating 48-hour instance report URL, and the optional
+`contact.security.email` address in that order. The instance link accepts the
+current and previous window, and its raw token is never logged. When
+`page.contact.enabled` is false, the instance-form contact is omitted and
+contact GET/POST requests return 404.
+
+The public `/server/contact` page offers only abuse, DMCA, and privacy
+reports. It is never placed in navigation, the footer, or the sitemap. Form
+pages use noindex headers and metadata, same-origin checks, a single-use
+signed form token, a CAPTCHA, a hidden honeypot, bounded in-memory rate
+limits, content validation, and a separate review-and-confirm step. Standard
+reports send one plain-text email using the configured From address and the
+reporter's address only as Reply-To; the server never sends an automatic
+reply. Tor and I2P submissions use the self-hosted arithmetic challenge.
+
+Security-mode submissions are encrypted to the generated project OpenPGP key
+when it exists; otherwise they use AES-256-GCM under
+`security.encryption_key`. Researcher contact details are encrypted
+separately. The project private key is stored as an Argon2id-derived
+AES-256-GCM envelope under `{config_dir}/security/pgp.priv.asc.enc`; its
+public key is available at `/.well-known/pgp-key.asc`. The administrator
+security keypair page shows the fingerprint and supports generation, private
+key import and export, rotation, deletion, and publication to configured
+keyservers. Sensitive actions require fresh authentication, a typed action
+phrase, and a reason; attempts are audited and limited per administrator.
+Import identity mismatches require an explicit audited override. Failed
+keyserver submissions are kept in persistent retry state.
+A submitted OpenPGP public key is validated and used to encrypt the
+acknowledgment. The maintainer notification contains the encrypted report
+payload, never plaintext vulnerability details. The authenticated report
+tracker exposes decrypted details only to administrators; the public status
+link shows status, researcher-visible comments, and disclosure date.
+Tracking IDs and status tokens are never written to the access log. Contact
+block events record only the reason and client IP in `security.log`.
+
+The security-report storage schema includes encrypted report and contact
+blobs, status and disclosure metadata, single-use daily status-token hashes,
+and researcher-credit rows. The public security policy and acknowledgment
+routes are available at `/server/security/policy` and
+`/server/security/thanks`. Report cleanup and researcher status notifications
+remain unfinished.
+
+MCP requires a valid Bearer token on every request. Browser Origins must
+match an own origin, a configured public origin, or an explicit CORS
+allow-list entry; wildcard CORS does not authorize MCP. Cookies do not
+authenticate it.

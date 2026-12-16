@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Third-party data attribution
+
+| Dataset | Source | License |
+|---------|--------|---------|
+| ASN database (`origin-asn.mmdb`) | [sapics/ip-location-db](https://github.com/sapics/ip-location-db) public routing data | PDDL |
+| Country database (`user-country.mmdb`) | [sapics/ip-location-db](https://github.com/sapics/ip-location-db) public network data | PDDL |
+| City databases (`dbip-city-ipv4.mmdb`, `dbip-city-ipv6.mmdb`) | [DB-IP](https://db-ip.com/) via [sapics/ip-location-db](https://github.com/sapics/ip-location-db) | CC BY 4.0 |
+
+<a href="https://db-ip.com/">IP Geolocation by DB-IP</a>

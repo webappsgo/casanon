@@ -22,8 +22,24 @@ The current API version is `v1`.
 | POST | `/api/v1/server/mcp`, `/api/mcp`, `/mcp` | MCP Streamable HTTP endpoint; Bearer token required |
 | GET | `/.well-known/llms.txt`, `/llms.txt` | Generated AI discovery document from public and authenticated API routes |
 | GET | `/.well-known/security.txt` | RFC 9116 security contacts, disclosure policy URL, and yearly expiry |
+| GET | `/api/v1/server/contact` | Public report-form metadata, field constraints, captcha instructions, a single-use form token, offered types, security URL, and abuse address only |
+| POST | `/api/v1/server/contact` | Submit the report in two calls: the first returns a signed review and delivers nothing; the confirmed second call delivers a standard report or stores an encrypted security report |
+| GET | `/api/v1/server/security` | Public coordinated-disclosure contacts and generated reporting URLs |
+| GET | `/api/v1/server/security/policy` | Public disclosure policy Markdown |
+| GET | `/api/v1/server/security/thanks` | Public researcher acknowledgments |
+| GET | `/.well-known/pgp-key.asc` | Project security public key; returns `404` until generated |
+| GET | `/server/{admin_path}/security/keypair` | Administrator keypair status page and fingerprint |
+| POST | `/server/{admin_path}/security/keypair/generate` | Generate the initial project keypair when none exists |
+| POST | `/server/{admin_path}/security/keypair/rotate` | Rotate the project keypair and re-encrypt stored reports |
+| POST | `/server/{admin_path}/security/keypair/import` | Import an armored private key; multipart form |
+| POST | `/server/{admin_path}/security/keypair/export` | Download the armored private key |
+| POST | `/server/{admin_path}/security/keypair/delete` | Delete the active project keypair |
+| POST | `/server/{admin_path}/security/keypair/republish` | Retry pending publication to configured keyservers |
+| GET | `/api/v1/server/administration/security/reports` | List security-report metadata; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/security/reports/{tracking_id}` | Update report status, severity, researcher-visible comment, disclosure date, or CVE; administrator Bearer token required |
 | POST | `/server/consent` | Browser form action for accept, decline, or granular consent save; same-origin and CSRF protected |
 | POST | `/server/preferences` | Browser form action for theme and consent settings, including the preference reset action |
+| POST | `/server/ccpa` | Save or withdraw the browser's sale/sharing opt-out; sessionless, CSRF protected, and available when `privacy.data.sold` is enabled |
 | GET | `/server/preferences/sync` | Server-rendered export and import page; also negotiates text/plain and JSON |
 | POST | `/server/preferences/sync` | CSRF-protected browser import form; redirects with `303` |
 | GET | `/server/preferences/sync/import` | Shared preference import link; only writes cookies when this browser already accepted preference cookies |
@@ -42,9 +58,34 @@ The current API version is `v1`.
 | GET | `/api/v1/server/auth/invite/server/{token}` | Validate an administrator invitation without consuming it |
 | POST | `/api/v1/server/auth/invite/server/{token}` | Atomically consume an administrator invitation and create the account |
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
+| GET | `/api/v1/server/administration/privacy` | Read the configured privacy and consent settings; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/privacy` | Update a partial set of validated privacy and consent settings |
+| GET | `/api/v1/server/administration/security/settings` | Read the security policy, request budgets, browser headers, account lockout, and IP-block settings |
+| PATCH | `/api/v1/server/administration/security/settings` | Partially update security settings; unknown keys return `400`, invalid values return `422` |
+| GET | `/api/v1/server/administration/security/ratelimit` | Read request-budget settings |
+| PATCH | `/api/v1/server/administration/security/ratelimit` | Partially update request-budget settings |
+| GET, POST | `/api/v1/server/administration/security/blocked-ips` | List active block records and create a manual block |
+| GET | `/api/v1/server/administration/security/blocked-ips/{ip}` | Read details for one block record |
+| PATCH, DELETE | `/api/v1/server/administration/security/blocked-ips/{ip}` | Update a block or remove it |
+| POST | `/api/v1/server/administration/security/blocked-ips/bulk` | Apply a bulk block-management action |
+| GET | `/api/v1/server/administration/security/blocked-ips/export` | Export block records |
+| DELETE | `/api/v1/server/administration/security/blocked-ips/expired` | Purge expired block records |
+| GET | `/api/v1/server/administration/security/locked-accounts` | List locked administrator accounts |
+| DELETE | `/api/v1/server/administration/security/locked-accounts/{kind}/{id}` | Unlock a locked administrator account |
 | GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
+| GET | `/api/v1/server/administration/network/geoip` | Read country policy and installed GeoIP database metadata; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/network/geoip` | Update country policy, unknown/Tor behavior, content restrictions, and presets |
+| POST | `/api/v1/server/administration/network/geoip/update` | Queue a GeoIP database update; returns `202` when accepted |
+| GET | `/api/v1/server/administration/network/blocklists` | Read blocklist policy, configured sources, counts, and update status; administrator Bearer token required |
+| GET | `/api/v1/server/administration/network/blocklists/stats` | Read blocklist statistics |
+| GET | `/api/v1/server/administration/network/blocklists/check/{ip}` | Check an IP against loaded blocklist rules |
+| PATCH | `/api/v1/server/administration/network/blocklists` | Update blocklist enforcement settings |
+| POST | `/api/v1/server/administration/network/blocklists/sources` | Add a validated IP or domain source |
+| PATCH, DELETE | `/api/v1/server/administration/network/blocklists/sources/{id}` | Update or remove a configured source |
+| POST | `/api/v1/server/administration/network/blocklists/update` | Queue updates for enabled sources |
+| POST | `/api/v1/server/administration/network/blocklists/update/{id}` | Queue an update for one source |
 | PATCH | `/api/v1/server/administration/network/tor` | Tor configuration action; currently returns `409 TOR_UNAVAILABLE` |
 | POST | `/api/v1/server/administration/network/tor/validate` | Validate a Tor configuration; currently returns `409 TOR_UNAVAILABLE` |
 | POST | `/api/v1/server/administration/network/tor/regenerate` | Regenerate Tor service identity; currently returns `409 TOR_UNAVAILABLE` |
@@ -87,15 +128,24 @@ The current API version is `v1`.
 | PATCH | `/api/v1/server/administration/web` | Update `web.cors` and/or `healthz.root.enabled`; changes apply immediately |
 | GET | `/api/v1/server/administration/web/well-known` | Read supported well-known entry status and sources; administrator Bearer token required |
 | GET | `/api/v1/server/administration/web/well-known/preview/{name}` | Preview `security.txt` or `llms.txt`; administrator Bearer token required |
+| GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
+| POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
+| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Ordinary queries use system-configured DNS servers; `.onion` queries use the managed Tor DNSPort and `.i2p` queries use the local I2P SAM address book. Unknown overlay names return NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P destinations do not synthesize A/AAAA records. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
 
 The single `web.cors` policy applies to every route, including APIs. Its default
 `*` allows all origins without credentials; an origin list is additive with
 `DOMAIN` HTTPS origins and trusted-proxy-learned origins. An empty value disables
 CORS headers. Preflight requests receive `204 No Content` and the configured
 allow headers, methods, and 24-hour max age.
-| GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
-| POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
-| GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Ordinary queries are forwarded to system-configured DNS servers; `.onion` and `.i2p` queries return DNS SERVFAIL because overlay resolver adapters are not wired. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
+
+Contact form pages carry `X-Robots-Tag: noindex, nofollow` and a matching
+robots meta tag; they are not linked from the site-wide navigation or listed
+in the sitemap. `page.contact.enabled: false` returns 404 for contact GET and
+POST requests and removes the generated contact-form line from `security.txt`.
+The first contact POST only returns review metadata and a signed review token.
+The client must repeat the submitted fields with `confirmed: true` to deliver.
+Security-mode submissions require a currently valid rotating `security_id`;
+the report body and researcher contact are encrypted before storage.
 
 Scheduler API routes require an active administrator API token in the
 `Authorization: Bearer …` header. Scheduler settings also have a
@@ -174,7 +224,8 @@ session-authenticated page and CSRF-protected form are at
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available. Overlay DNS, independent Tor roles, and several authentication,
+available. DNS cache and full RFC conformance coverage, independent Tor roles,
+and several authentication,
 administrator, and configuration APIs from AI.md remain unimplemented.
 Metrics exposition and Grafana/Loki status endpoints are available at
 `/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
@@ -199,8 +250,10 @@ wired over HTTPS, UDP, and TCP. The HTTP proxy is available on port 3128 and
 SOCKS5 on port 9050, both with source-range controls; clearnet and onion egress
 use managed Tor, and `.i2p` destinations use the active I2P SAM session.
 Destinations fail closed when their provider is unavailable. DNS-over-TLS uses
-port 853 when a valid certificate is available; overlay DNS remains
-unavailable. Tor and I2P process status is
+port 853 when a valid certificate is available; `.onion` uses Tor DNSPort and
+`.i2p` uses the local SAM address book. Unknown overlay names return NXDOMAIN;
+unavailable resolvers return SERVFAIL; known I2P names have no synthetic
+A/AAAA records. Tor and I2P process status is
 reported by health and Network responses.
 
 The browser consent and preference-save forms require a same-origin request

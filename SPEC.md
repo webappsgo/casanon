@@ -37,9 +37,15 @@ not a paid plan, monetization quota, or per-user feature limit.
   listens on port 9050. Both services route `.onion` destinations through Tor,
   `.i2p` destinations directly through I2P, and clearnet destinations through
   Tor. There is no direct-clearnet fallback for proxied traffic.
-- DNS resolves ordinary clearnet names and sends `.onion` and `.i2p` lookups
-  to their respective overlay resolver paths. DNS resolution alone does not
-  proxy subsequent application traffic.
+- DNS forwards ordinary clearnet queries to the system-configured resolver.
+  `.onion` queries go only to the managed Tor DNSPort, as required by RFC 7686;
+  unknown names return NXDOMAIN and an unavailable Tor resolver returns
+  SERVFAIL. `.i2p` queries use the local I2P address book through SAM `NAMING
+  LOOKUP`, never the system resolver. An unknown I2P name returns NXDOMAIN;
+  a known name with no DNS address record returns NOERROR with an empty
+  answer; an unavailable SAM/address-book resolver returns SERVFAIL. I2P
+  destinations are not IP addresses, so the server does not synthesize A/AAAA
+  records. DNS resolution alone does not proxy subsequent application traffic.
 - Ingress network and destination egress are independent. For example,
   traffic received over I2P for a clearnet destination exits through Tor;
   traffic received over Tor for an `.i2p` destination exits through I2P.

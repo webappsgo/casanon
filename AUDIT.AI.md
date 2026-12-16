@@ -17,7 +17,7 @@ Started: 2026-12-15
 
 - [x] CORS preflight: `src/server/cors.go` derives methods from the matched route, includes OPTIONS, and returns 404 without CORS headers for an unmatched path. The route-specific and unmatched cases pass in `TestCORSOriginPolicyAndPreflight`.
 - [x] Required `security.txt`: `/.well-known/security.txt` is generated per request with RFC 9116 contact, policy URL and one-year expiry; it supports an operator file on clearnet and omits clearnet identifiers from Tor responses. GET/HEAD, unsupported methods, Tor privacy, file override and previews are covered. Contact configuration, report pages, PGP and broader security workflows remain open.
-- [ ] DNS overlay resolution: UDP/TCP, DoH and DoT transports exist, and the app-level DoT listener test now covers port 853. `src/app/app.go` only wires system DNS; `.onion` and `.i2p` resolver backends remain absent.
+- [ ] DNS overlay resolution: UDP/TCP, DoH and DoT transports route `.onion` through managed Tor DNSPort and `.i2p` through the local I2P SAM address book. Unknown names return NXDOMAIN, known I2P destinations return NOERROR/NODATA, and unavailable resolvers return SERVFAIL. DNS caching and full RFC conformance coverage remain unfinished.
 - [x] I2P gateway egress: the HTTP proxy and SOCKS destination dialer route `.i2p` through the active SAM client session; unavailable I2P fails closed. Ordinary DNS uses the selected system resolver.
 - [ ] Tor roles: runtime manages the Tor client/hidden-service behavior but does not provide separate bridge, relay and exit-role runtimes. IDEA.md and SPEC.md require all four roles to operate independently; SPEC.md explicitly overrides the conflicting AI.md restrictions, so this is not an AI.md defect.
 - [x] `server.mode`: admin updates persist the requested mode and mark it restart-required without changing the live server mode; a regression test checks the active health mode.
@@ -36,7 +36,7 @@ Started: 2026-12-15
 
 ## Pass 6: Code Flow Trace
 
-- [ ] DNS resolver wiring: `src/app/app.go` supplies `NewSystemBackend()` only. `src/dns/dns.go` dispatches `.onion` and `.i2p` queries to dedicated backends, but no overlay resolver backends are wired, so those lookups return SERVFAIL. Ordinary names use the configured system DNS resolver, as selected for this project.
+- [x] DNS resolver wiring: ordinary names use the system resolver, `.onion` uses the managed Tor DNSPort, and `.i2p` uses SAM `NAMING LOOKUP`; unknown names return NXDOMAIN and unavailable overlay resolvers return SERVFAIL. Dedicated backend tests cover I2P NODATA, NXDOMAIN, SERVFAIL, and clearnet isolation. Full DNS RFC conformance tests and caching remain open.
 - [ ] Client command flow: the client does not connect the full required server feature set.
 
 ## Completed

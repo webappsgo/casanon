@@ -15,8 +15,10 @@ This repository contains the Casanon server and companion command-line client,
 along with the product and implementation specifications. Casanon is under
 active implementation. The public pages, health endpoints, initial
 administrator setup, DNS, HTTP proxy, and SOCKS listeners are available.
-Ordinary DNS queries use the system resolver; overlay DNS resolution and
-aggregate bandwidth enforcement remain unfinished. The authenticated admin
+Ordinary DNS queries use the system resolver; `.onion` queries use Tor
+DNSPort and `.i2p` queries use the local I2P SAM address book. Unknown overlay
+names return NXDOMAIN and unavailable overlay resolvers return SERVFAIL.
+Aggregate bandwidth enforcement remains unfinished. The authenticated admin
 console manages server, network, email, backup, metrics, scheduler, logs, and
 web settings. Email delivery is disabled unless an SMTP relay passes its
 connection check. DNS is available
@@ -38,8 +40,8 @@ I2P SAM session, and fail closed when the required provider is unavailable.
   periods; aggregate accounting is not implemented yet.
 - A public web interface with an authenticated administration area.
 
-Overlay DNS and aggregate bandwidth accounting are not implemented, so the
-gateway is not ready for public operation. The UDP/TCP listener defaults to
+Aggregate bandwidth accounting remains unfinished, so the gateway is not
+ready for public operation. The UDP/TCP listener defaults to
 `53` and can be changed with
 `dns.port` or the `DNS_PORT` environment variable. `HTTP_PROXY_PORT` and
 `SOCKS_PORT` override their configured listener ports. Set
@@ -77,12 +79,23 @@ configuration and the complete command set are not implemented yet.
 The product's configuration behavior follows [AI.md](AI.md), with the Tor,
 I2P, DNS, proxy, routing, and bandwidth contracts in [SPEC.md](SPEC.md).
 
+## Documentation
+
+The source documentation is in [`docs/`](docs/index.md). Read the
+[installation](docs/installation.md), [configuration](docs/configuration.md),
+[API](docs/api.md), [administration](docs/admin.md),
+[security](docs/security.md), and
+[translation guide](docs/translating.md) before operating or contributing to
+the project. ReadTheDocs hosting is not currently available, so this README
+does not link to a hosted documentation site.
+
 ## API
 
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
 specified by RFC 8484. Clearnet queries are forwarded to system-configured DNS
-servers; `.onion` and `.i2p` queries currently return DNS SERVFAIL because
-overlay resolver backends are not connected. UDP and TCP are also available on port 53. DoT uses
+servers; `.onion` queries use the managed Tor DNSPort and `.i2p` queries use
+the local I2P SAM address book. Unknown overlay names return NXDOMAIN and
+unavailable overlay resolvers return SERVFAIL. UDP and TCP are also available on port 53. DoT uses
 port 853 when a valid certificate is available. The broader API inventory is maintained in [IDEA.md](IDEA.md);
 implementation behavior follows [AI.md](AI.md).
 
@@ -98,7 +111,13 @@ bounded readiness waits and poll the latest health response while waiting for
 Tor and I2P bootstrap. I2P polling ends when it becomes healthy or reports
 `unavailable`; `REQUIRE_OVERLAY=1` makes unavailable or timed-out bootstrap a
 failure, while the default permits a skip. Missing-provider checks use
-nonexistent configured binary paths without moving installed packages.
+nonexistent configured binary paths without moving installed packages. Run
+`tests/e2e.sh` for the on-demand, Docker-isolated browser check of homepage
+hero alignment and an action-bearing fixture at the configured responsive
+breakpoints. The focused geometry check is not part of `make test` and does not
+yet cover the full three-tier, all-page E2E suite required by AI.md. See
+[development documentation](docs/development.md) for runner isolation and
+artifact behavior.
 Review [IDEA.md](IDEA.md) for the product definition, [SPEC.md](SPEC.md) for
 project-specific technical contracts, and [AI.md](AI.md) for the required
 implementation behavior.

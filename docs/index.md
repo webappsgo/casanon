@@ -6,8 +6,10 @@ preferences pages, health endpoints, OpenAPI discovery, initial administrator
 setup, a command-line health client, an optional managed Tor hidden service, and
 clearnet DNS forwarding through the system resolver over UDP, TCP, DNS-over-TLS
 when a valid certificate is available, and the `/dns-query` DoH endpoint.
-Overlay DNS, aggregate bandwidth enforcement, and many administration
-workflows remain unfinished. The HTTP forward proxy and SOCKS listeners route
+Overlay DNS now uses managed Tor DNSPort and the I2P SAM address book; DNS
+cache and full RFC conformance coverage remain unfinished. Aggregate bandwidth
+enforcement and many administration workflows remain unfinished. The HTTP
+forward proxy and SOCKS listeners route
 clearnet and onion destinations through Tor and `.i2p` destinations through
 the active I2P SAM session; unavailable providers fail closed.
 
@@ -44,9 +46,16 @@ binary is available. Clearnet DNS-over-HTTPS uses the host's configured DNS
 servers; UDP/TCP listeners use port 53 by default, and DoT uses port 853 when a
 valid certificate is available. HTTPS can use a configured certificate; ACME
 issuance and renewal remain unfinished. If TLS terminates at a trusted reverse
-proxy, serve `/dns-query` through that proxy. The SOCKS5 listener is available on port 9050
+proxy, serve `/dns-query` through that proxy. Ordinary DNS queries use the
+operating system's configured DNS servers, with no separate application
+upstream setting. `.onion` lookups use the managed Tor DNSPort and `.i2p`
+lookups use the local I2P SAM address book. Unknown overlay names return
+NXDOMAIN and unavailable overlay resolvers return SERVFAIL; known I2P
+destinations do not produce synthetic A or AAAA records. The proxy services
+can route those destinations only when their respective
+Tor or I2P providers are active. The SOCKS5 listener is available on port 9050
 with Tor egress for clearnet and onion destinations and I2P egress for `.i2p`
-destinations when the I2P provider is active. The HTTP proxy is available. The Privacy page
-does not yet load deployment-specific
-retention, sharing, or sale settings, so it is not a complete instance privacy
-notice.
+destinations when the I2P provider is active. The HTTP proxy is available.
+The Privacy page displays operator-configured retention, sharing, sale, and
+third-party service statements. Review [Privacy and consent](privacy-consent.md)
+for the controls available and the limits of those statements.

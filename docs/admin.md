@@ -493,8 +493,10 @@ still unfinished.
 `/server/administration/backup` lists archives and provides the implemented
 create, verify, download, delete, encryption-password, and retention actions.
 Archives are verified after creation and before a restore attempt. The restore
-route verifies the archive and its version, but the server currently refuses
-to modify live files because it does not yet stop database writers, enter
+route verifies the archive and its version. If a restore runtime accepts the
+request, the WebUI returns a localized `202` page in the shared admin shell and
+refreshes to the backup page without JavaScript. The current runtime still
+refuses to modify live files because it does not stop database writers, enter
 maintenance mode, and restart safely. The offline maintenance restore command
 is also not implemented.
 

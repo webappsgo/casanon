@@ -10,8 +10,9 @@ HTML navigations also receive an `Onion-Location` header. Tor requests are
 recognized only on the managed hidden-service listener when the request host
 matches the active onion hostname. Their generated absolute URLs use the onion
 host and `http://`, and session, CSRF, consent, and preference cookies retain
-the `Secure` attribute. Server-rendered Tor pages display external project and
-attribution links as plain text so the browser does not leave the onion site.
+the `Secure` attribute. Server-rendered Tor and I2P pages display external
+clearnet project and attribution links as plain text so the browser stays on
+the overlay site.
 The I2P manager starts a dedicated `i2pd` process when available, otherwise it
 can connect to an operator-configured SAM bridge. It creates a persistent
 eepsite identity and serves the admin-enabled `.b32.i2p` host on a loopback

@@ -18,7 +18,8 @@ dedicated loopback listener with PROXY-protocol circuit IDs; the application
 uses the circuit marker instead of a client IP, ignores forwarded host and
 scheme headers, emits HTTP onion origins, and keeps cookies `Secure`. The
 onion address is advertised to clearnet browsers only when `tor.expose` is
-enabled. Public Tor pages render external targets as plain text. Administrator
+enabled. Public Tor and I2P pages render external clearnet targets as plain
+text. Administrator
 security settings include rate-limit budgets, CSP/HSTS controls, account-lockout
 thresholds, IP-block escalation, and the administrator path. Further
 authorization, audit-event, and secret-lifecycle requirements remain tracked
@@ -37,13 +38,21 @@ to public responses.
 
 ## Security reporting
 
-Security reports use GitHub private vulnerability reporting as the primary
-channel. `/.well-known/security.txt` and `/server/security` publish the
-GitHub URL, a rotating 48-hour instance report URL, and the optional
+On clearnet, security reports use the configured private vulnerability
+reporting URL, a rotating 48-hour instance report URL, and the optional
 `contact.security.email` address in that order. The instance link accepts the
-current and previous window, and its raw token is never logged. When
+current and previous window, and its raw token is never logged. Tor responses
+omit the clearnet reporting URL and security email, showing only
+`tor.contact_email` when configured. I2P responses omit clearnet contacts and
+all email addresses. When
 `page.contact.enabled` is false, the instance-form contact is omitted and
 contact GET/POST requests return 404.
+
+Administrators manage the report URL, optional mail contact, keyserver hosts,
+and expiry at `/server/administration/web/security`. Its preview and the
+Bearer-protected GET/PATCH API use the same configuration as the public file.
+The generated instance report URL is read-only. An empty security email omits
+the mail contact; the default expiry is one year from generation.
 
 The public `/server/contact` page offers only abuse, DMCA, and privacy
 reports. It is never placed in navigation, the footer, or the sitemap. Form

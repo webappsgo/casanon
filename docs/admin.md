@@ -14,6 +14,18 @@ settings still need their complete workflows.
 Every admin page shares a footer linking to server information and the project
 documentation. Its status indicator reflects the page's current health status.
 
+## URL Detection
+
+The URL Detection page at `/server/{admin_path}/url` controls trusted-proxy
+domain learning and `server.public_origin`, the fixed origin used for links
+that cannot use a request host. Learning requires the configured number of
+trusted-proxy observations within the sample window. Explicit `DOMAIN` entries
+are never learned, and two or more entries disable learning. Detected hosts
+update CORS and CSP state without a restart and persist in `learned_origins`.
+The corresponding Bearer API is
+`GET` and `PATCH /api/v1/server/{admin_path}/url/settings`; see the API
+reference for its writable fields and response shape.
+
 ## Database settings
 
 The Database page at `/server/administration/database` edits the database
@@ -250,12 +262,24 @@ username-based management only.
 ## Web crawler rules
 
 The Web settings page at `/server/administration/web` links to the robots.txt
-editor. Administrators can update `web.robots.allow` and `web.robots.deny` at
+editor and the security.txt settings page. Administrators can update `web.robots.allow` and `web.robots.deny` at
 `/server/administration/web/robots`. The HTML form uses the admin session and
 CSRF token; the JSON API at `/api/v1/server/administration/web/robots` uses an
 administrator Bearer token. The public `/robots.txt` endpoint and the admin
 preview use the same rendering logic. Changes are written to the configuration
 layer that supplies the setting and take effect immediately.
+
+At `/server/administration/web/security`, administrators can edit the security
+report URL, optional security email, keyserver host list, and expiration date.
+The generated instance report-form URL is read-only. The page includes a
+security.txt preview; its form is session-authenticated and CSRF-protected.
+`GET` and partial `PATCH /api/v1/server/administration/web/security` expose the
+same settings to administrator Bearer tokens, and
+`GET /api/v1/server/administration/web/security/preview` returns the rendered
+file. Empty security email omits the mail contact. The Expires default is one
+year from generation and the file is regenerated with the configured expiry.
+On Tor and I2P requests, clearnet reporting contacts are suppressed and saves
+leave those clearnet-only values unchanged.
 
 The `/server/administration/web/well-known` page lists the currently served
 well-known resources, identifies whether `security.txt` comes from its

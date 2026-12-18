@@ -60,6 +60,16 @@ settings; the full source catalogue required by AI.md is not yet complete.
 
 ## Environment variables
 
+### URL detection
+
+`server.public_origin` is an optional absolute origin used for generated
+activation and administrator invitation links that must not depend on the
+request host. Set it in `server.yml` or a `server.d/` drop-in; it has no
+environment override. Clearnet origins require HTTPS. HTTP is accepted only
+for loopback, private, or overlay hosts. The `url_detection.*` settings control
+trusted-proxy learning, its sample threshold and window, change logging, and
+live reload. Learned hosts are retained for 30 days and capped at 1,000 rows.
+
 The current implementation applies these deployment-time overrides on each
 start:
 
@@ -271,7 +281,7 @@ in the defaults column.
 | `page.contact.captcha_site_key` | Public widget key for reCAPTCHA or hCaptcha |
 | `page.contact.success_message` | Message shown after a standard contact report is accepted |
 | `contact.admin.email` | Private server-operator recipient; defaults to `webmaster@{fqdn}` and is never shown publicly |
-| `contact.security.email` | Security-report recipient; defaults to `security@{fqdn}` and is used as the optional `security.txt` mail contact |
+| `contact.security.email` | Security-report recipient; defaults to `security@{fqdn}` and is used as the optional `security.txt` mail contact; an explicitly empty value omits the public mail contact |
 | `contact.abuse.email` | Optional abuse/DMCA recipient; falls back to `contact.general.email`, then the private admin recipient |
 | `contact.general.email` | Optional public general address and fallback recipient; not used as a public form type |
 | `contact.dpo.name`, `contact.dpo.email` | Optional data protection officer identity; privacy report delivery falls back to general, then admin |

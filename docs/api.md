@@ -2,6 +2,17 @@
 
 The current API version is `v1`.
 
+## URL Detection settings
+
+`GET /api/v1/server/{admin_path}/url/settings` returns writable settings in
+`data.settings`, plus readonly `data.detected_domains` and
+`data.inferred_wildcard`. `PATCH` accepts a nested partial YAML-shaped object
+containing `url_detection.learning`, `url_detection.min_samples`,
+`url_detection.sample_window`, `url_detection.log_changes`,
+`url_detection.live_reload`, and `server.public_origin`. Unknown or readonly
+keys return `400`; invalid values return `422`; successful saves apply without
+a restart and record a `config.updated` audit event.
+
 | Method | Path | Response |
 |--------|------|----------|
 | GET | `/api/v1/server/healthz` | Health JSON; `200` when degraded, `503` when a critical component is unhealthy or maintenance is active; database health is cached from two-second read/write probes on a 30-second scheduler interval; scheduler health requires a heartbeat within two minutes; Tor's component check appears only when a provider is installed; degraded reasons include malformed operator tokens or unreadable secrets; maintenance responses include only a fixed reason/message and self-healing state/counters |
@@ -29,7 +40,7 @@ The current API version is `v1`.
 | GET | `/.well-known/security.txt` | RFC 9116 security contacts, disclosure policy URL, and yearly expiry |
 | GET | `/api/v1/server/contact` | Public report-form metadata, field constraints, captcha instructions, a single-use form token, offered types, security URL, and abuse address only |
 | POST | `/api/v1/server/contact` | Submit the report in two calls: the first returns a signed review and delivers nothing; the confirmed second call delivers a standard report or stores an encrypted security report |
-| GET | `/api/v1/server/security` | Public coordinated-disclosure contacts and generated reporting URLs |
+| GET | `/api/v1/server/security` | Public coordinated-disclosure contacts and generated reporting URLs; Tor and I2P responses omit clearnet contacts, and I2P omits all email contacts |
 | GET | `/api/v1/server/security/policy` | Public disclosure policy Markdown |
 | GET | `/api/v1/server/security/thanks` | Public researcher acknowledgments |
 | GET | `/.well-known/pgp-key.asc` | Project security public key; returns `404` until generated |
@@ -54,6 +65,7 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
+| GET, PATCH | `/api/v1/server/administration/security/auth` | Read or update password policy and MFA settings, with credential-free OIDC, LDAP, and SAML provider summaries; administrator Bearer token required |
 | GET, POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers` | List or create named external identity providers; credentials are accepted in write bodies and never returned |
 | GET, PATCH, DELETE | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}` | Read, update, or remove one external identity provider; administrator Bearer token required |
 | POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}/test` | Test provider connectivity and configuration without exposing provider credentials |
@@ -158,6 +170,9 @@ The current API version is `v1`.
 | GET | `/api/v1/server/administration/web/robots` | Read crawler allow and deny rules; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/web/robots` | Update crawler rules; changes take effect immediately |
 | GET | `/api/v1/server/administration/web/robots/preview` | Preview the generated `robots.txt`; administrator Bearer token required |
+| GET | `/api/v1/server/administration/web/security` | Read security.txt contacts, expiry, and keyservers; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/web/security` | Partially update security.txt contacts, expiry, and keyservers; invalid values return `422`; administrator Bearer token required |
+| GET | `/api/v1/server/administration/web/security/preview` | Preview the generated security.txt; administrator Bearer token required |
 | GET | `/api/v1/server/administration/web` | Read CORS settings, root health alias state, and current well-known resource source/status metadata; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/web` | Update `web.cors` and/or `healthz.root.enabled`; changes apply immediately |
 | GET | `/api/v1/server/administration/web/well-known` | Read supported well-known entry status and sources; administrator Bearer token required |
@@ -192,6 +207,17 @@ token. It returns the standard JSON envelope, accepts partial updates, rejects
 unknown fields with `400`, and rejects invalid values with `422`. The matching
 server-rendered form is available only to the signed-in administrator at
 `/server/administration/{username}/preferences` and requires CSRF protection.
+
+The authentication settings API returns the configured password policy and MFA
+policy together with provider summaries containing only family, name, display
+name, and enabled state. `PATCH` accepts partial updates for
+`security.password.min_length`, the four password complexity booleans,
+`security.password.max_age_days`, `security.password.history_count`,
+`security.mfa.enabled`, and `security.mfa.methods` (`totp` and/or `passkey`).
+Provider credentials and private key material are never included in this
+resource. Refresh tokens issued by OIDC providers are encrypted before they are
+stored in administrator sessions; sessions refresh at the provider's configured
+interval, and a failed refresh expires the local session.
 
 Email API routes require an active administrator Bearer token. The settings
 resource masks credential values; password updates are write-only and persist

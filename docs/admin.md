@@ -173,6 +173,14 @@ immediately. The Network page below covers listener and trusted-proxy
 settings. Dedicated Tor and I2P pages show their service status and expose
 currently supported actions.
 
+The read-only Maintenance page at `/server/administration/maintenance` shows
+the current fixed reason, recovery state and counters, plus the configured
+self-healing retry interval and attempt limit. It has no maintenance toggle or
+settings form; change retry pacing in `server.yml` or a drop-in. If the
+database is unavailable, the authenticated admin page cannot load and the
+administrator root instead serves the sessionless maintenance diagnostic
+shell.
+
 The Announcements page at `/server/administration/announcements` edits
 `web.announcements.enabled` and the complete `web.announcements.messages` list.
 Each message has a unique ID, one of the warning/info/error/success types, a

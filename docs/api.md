@@ -4,10 +4,10 @@ The current API version is `v1`.
 
 | Method | Path | Response |
 |--------|------|----------|
-| GET | `/api/v1/server/healthz` | Health JSON; `200` when degraded, `503` when a critical component is unhealthy; database health is cached from two-second read/write probes on a 30-second scheduler interval; scheduler health requires a heartbeat within two minutes; Tor's component check appears only when a provider is installed; degraded reasons include malformed operator tokens or unreadable secrets |
-| GET | `/api/v1/server/healthz.txt` | Flat health text |
+| GET | `/api/v1/server/healthz` | Health JSON; `200` when degraded, `503` when a critical component is unhealthy or maintenance is active; database health is cached from two-second read/write probes on a 30-second scheduler interval; scheduler health requires a heartbeat within two minutes; Tor's component check appears only when a provider is installed; degraded reasons include malformed operator tokens or unreadable secrets; maintenance responses include only a fixed reason/message and self-healing state/counters |
+| GET | `/api/v1/server/healthz.txt` | Flat health text, including the same public-safe maintenance fields when maintenance is active |
 | GET | `/api/healthz` | Unversioned health JSON alias |
-| GET | `/server/healthz` | Browser health page or negotiated text |
+| GET | `/server/healthz` | Browser health page or negotiated text; both show public-safe maintenance fields when maintenance is active |
 | GET | `/healthz` | Optional direct alias to `/server/healthz` when `healthz.root.enabled: true` |
 | GET | `/api/v1` | API discovery response |
 | GET | `/api/v1/server/swagger` | OpenAPI JSON |

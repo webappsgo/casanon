@@ -81,17 +81,29 @@ Database and required-file probe failures put the health endpoint in
 `maintenance` state and reject mutating HTTP requests with `503 Service
 Unavailable`. Health responses include a fixed reason and message, the time
 maintenance began, and retry counters. Database and disk checks run through
-the scheduled health probe. Retry counters advance when a later health
-snapshot is refreshed after the configured interval; unrelated refreshes can
-still advance the counter, so exact scheduled-probe accounting remains
-unfinished. Reaching a positive `max_attempts` stops retrying until restart.
-Changes to these retry settings require a restart. If the database is
+the scheduled health probe. Retry counters advance only on scheduled health
+probes after the configured interval. Reaching a positive `max_attempts`
+stops retrying until restart. JSON, flat text, negotiated human-readable text,
+and the browser health page expose the fixed reason and message, maintenance
+start time, and self-healing enabled/exhausted state and counters. Changes to
+these retry settings require a restart. If the database is
 unavailable, the administrator root page returns a read-only, sessionless
 diagnostic dashboard with the public maintenance details and fixed operator
 guidance. It does not show configuration values, paths, credentials, or logs;
 other non-health routes return 503. The dashboard shows a fixed missing-contact
 notice only when no administrator contact address can be read. Maintenance
-entry/recovery notifications and disk-pressure cleanup are not implemented.
+entry and self-healing exhaustion notifications use the configured admin
+contact and embedded/custom email templates; lifecycle events are written to
+the operations audit log when storage is available. The authenticated,
+read-only `/server/{admin_path}/maintenance` page shows the state, counters,
+and retry pacing when the database can serve it. A private `maintenance.state`
+file in the data directory preserves the maintenance start time across an
+operator restart, resets the retry count, and enables the recovery notification
+when the service starts healthy. When used-disk space crosses the configured
+threshold, cleanup applies the cached backup retention policy, removes log
+files older than `maintenance.cleanup.log_retention_days`, and removes
+recognized generated temporary files in the data directory older than 24
+hours. It never scans the shared operating-system temporary directory.
 
 First-run seeding currently recognizes `I2P_ENABLED` and the `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_FROM_NAME`,
@@ -121,6 +133,59 @@ This reference describes settings currently wired into the application. It is
 not yet a complete key-by-key catalogue of every setting specified by AI.md;
 check each feature page below for its current behavior and implementation
 status.
+
+### Database settings
+
+AI.md defines the following database settings. The current application runtime
+uses SQLite only; selecting a remote driver or setting remote connection
+details does not add remote-driver support. The administration page saves
+database settings for the next start, and connection tests for unavailable
+drivers fail explicitly. Database settings are restart-required: the running
+process never switches its active database or migrates data after a save.
+
+| YAML key | Default | Purpose |
+|----------|---------|---------|
+| `db.driver` | `sqlite` | `sqlite`, `libsql`, `postgres`, `mysql` (including `mariadb`), or `mssql`; an empty value uses SQLite. |
+| `db.url` | empty | Complete connection URL or the selected driver's native connection string. It takes precedence over `host`, `port`, `name`, `username`, `password`, and `sslmode`. An empty value selects SQLite at `{db_dir}/server.db`. |
+| `db.token` | empty | Write-only libSQL authentication token, stored in `secrets.yml`. |
+| `db.host` | `localhost` | Remote database host. |
+| `db.port` | empty | Driver port; defaults are PostgreSQL `5432`, MySQL/MariaDB `3306`, and SQL Server `1433`. |
+| `db.name` | `{project_name}` | Database name. |
+| `db.username` | `{project_name}` | Database user. |
+| `db.password` | empty | Write-only database password, stored in `secrets.yml`. |
+| `db.sslmode` | empty | `disable`, `prefer`, `require`, `verify-ca`, or `verify-full`; empty uses TLS only when requested by the connection string. |
+| `db.cache.path` | `{data_dir}/db/cache.db` | Local SQLite mirror beside a remote primary database. |
+| `db.cache.sync_interval` | `30s` | Interval for pulling changes into the mirror. |
+| `db.cache.max_age` | `1h` | Age after which reads go to the reachable remote database. |
+| `db.replicas` | empty list | Optional downstream replicas with `name`, `driver`, `url`, and `read_only`. |
+| `db.sync.enabled` | `true` | Enable synchronization between databases. |
+| `db.sync.interval` | `5s` | Database synchronization check interval. |
+| `db.pool.max_open` | `25` | Maximum open connections. |
+| `db.pool.max_idle` | `5` | Maximum idle connections. |
+| `db.pool.max_lifetime` | `5m` | Maximum connection lifetime. |
+| `db.pool.max_idle_time` | `1m` | Maximum idle connection time. |
+| `db.ssl_ca` | empty | Private CA path; not used by libSQL. |
+| `db.ssl_cert` | empty | Client certificate path for mutual TLS; not used by libSQL. |
+| `db.ssl_key` | empty | Client key path for mutual TLS; not used by libSQL. |
+
+AI.md defines `DATABASE_URL` and the `DB_TYPE`, `DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_TOKEN` variables as first-run
+seeds, not ongoing overrides. `DATABASE_URL` takes precedence over the
+separate `DB_*` variables. Passwords and tokens belong in `secrets.yml`; a
+credential-bearing URL is also secret and must not be placed in `server.yml`,
+a drop-in, a command argument, or a log. Empty or omitted password and token
+inputs leave stored credentials unchanged; an explicit API `null` clears the
+credential. The current loader does not implement the full database environment
+seeding or remote database contract.
+
+The implementation currently writes database settings to `server.yml` even
+when a drop-in supplies the existing value. This does not satisfy AI.md's
+source-file writeback rule; keep database settings in the base file until that
+behavior is corrected.
+
+All `db.*` settings below are restart-required under AI.md; the active database
+is never switched by a settings save. Their types are shown by the value shape
+in the defaults column.
 
 | YAML key | Purpose |
 |----------|---------|
@@ -157,6 +222,10 @@ status.
 | `scheduler.catch_up_window` | Maximum age for a missed scheduled task to run at startup; defaults to `1h` |
 | `maintenance.self_healing.retry_interval` | Delay between failed database or required-file health probes; defaults to `30s`, maximum `24h` |
 | `maintenance.self_healing.max_attempts` | Failed maintenance probes before automatic retries stop; defaults to `0` (unlimited) |
+| `maintenance.notify.on_enter` | Send the `maintenance_entered` email to `contact.admin.email` when maintenance starts; defaults to `true` |
+| `maintenance.notify.on_exit` | Send the `maintenance_recovered` email to `contact.admin.email` when maintenance ends; defaults to `true` |
+| `maintenance.cleanup.disk_threshold` | Used-disk percentage that triggers cleanup; defaults to `90` |
+| `maintenance.cleanup.log_retention_days` | Log age in days used by disk-pressure cleanup; defaults to `7` |
 | `scheduler.<task>.schedule` | Cron or `@every` schedule for a registered task |
 | `scheduler.<task>.enabled` | Task switch; tasks required by AI.md cannot be disabled |
 | `scheduler.<task>.retry_on_fail` | Whether to retry failures; the default is task-specific (`true` for GeoIP, blocklist, and CVE updates) |

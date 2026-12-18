@@ -1,12 +1,18 @@
 # Command-line client
 
-`casanon-cli` currently supports the `health` command. It can print the health
-response as a table, JSON, or plain text. Before a command, it validates the
-selected server through `/api/autodiscover`, checks the Casanon identity, and
-uses the API version advertised by that server. A major-version mismatch is
-reported on stderr. The health endpoint is public; the client accepts an
-optional Bearer token for protected operations as those commands are
-implemented.
+`casanon-cli` supports health checks, sign-in/sign-out, and the Server Admin
+blocklist commands described below. With no arguments, it starts an
+interactive setup flow when no server is configured, then opens the terminal
+interface when the terminal supports it. In a non-interactive environment,
+provide `--server` or configure `server.primary` and run a command explicitly.
+
+The `health` command prints a table, JSON, or plain-text response. Before a
+command, the client validates the selected server through `/api/autodiscover`,
+checks the Casanon identity, and uses the API version advertised by that
+server. A major-version mismatch is reported on stderr. The client tries the
+configured primary, cluster nodes, and verified official-site candidates in
+order and persists discovered cluster nodes. The health endpoint is public;
+protected operations use a Bearer token.
 
 The `--admin` interface currently supports Server Admin blocklist reads and
 updates: `list`, `stats`, `check IP`, and `update [SOURCE]`. It requires an
@@ -16,9 +22,11 @@ resource groups are not implemented yet.
 `login` prompts for a username/email and hidden password, completes a
 two-factor challenge when requested, then saves the returned `adm_` or `usr_`
 token atomically in the selected client config. `logout` removes the local
-token. The current server source does not yet register the documented API
-login or 2FA routes, so these client flows need those routes before they work
-against this server.
+token. The server issues a distinct 24-hour `adm_` login token after successful
+password/TOTP/recovery-key login; this client saves and uses that token.
+Passkey assertion login is available through the server API but is not yet
+available through this client. Passkey enrollment and reauthentication are also
+not available through this client.
 
 ## Connection and credentials
 
@@ -37,18 +45,24 @@ are resolved from the configuration file's directory. On Unix, the client
 refuses configuration or token files accessible to group or other users. The
 client creates its per-user config, data, cache, and log directories on
 startup. Rejected credentials cached in the default config directory are
-removed before the client exits with status 77. Interactive login and
-credential enrollment are not implemented yet.
+removed before the client exits with status 77. The setup wizard verifies the
+server discovery response and an optional token before saving them. The token
+is entered through a hidden prompt; configuration files are written with
+owner-only permissions.
 
 ## Usage
 
 ```bash
+casanon-cli help
 casanon-cli --server http://127.0.0.1:64580 health
 casanon-cli --server http://127.0.0.1:64580 --format json health
 casanon-cli --server http://127.0.0.1:64580 --format plain health
 casanon-cli --server https://example.test --token adm_xxx --admin server blocklist list
 casanon-cli --server https://example.test --token adm_xxx --admin server blocklist check 192.0.2.1
 ```
+
+Both `casanon-cli help` and `casanon-cli --help` print the same command and
+flag reference. The server binary accepts the same `help` and `--help` forms.
 
 `--version` prints the binary name, version, commit, build date, Go runtime,
 and target OS/architecture. `--lang` sets `Accept-Language`; otherwise the
@@ -60,16 +74,15 @@ sets the request timeout from 1 second through 10 minutes;
 `off`; a non-empty `NO_COLOR` always disables ANSI, and redirected output is
 never colored.
 
-For health requests, the client tries `server.primary` first and then each
-valid URL in `server.cluster` after a connection failure or server-side 5xx
-response. It does not fail over for authentication or other 4xx responses.
-Successful health responses refresh `server.cluster` from `cluster.nodes`
-without changing `server.primary`. The config file is atomically replaced with
-mode `0600` when discovered nodes are saved.
+For requests, the client tries the configured primary and then verified
+cluster/official-site candidates after a connection failure or server-side
+5xx response. It does not fail over for authentication or other 4xx
+responses. Successful health responses refresh `server.cluster` from
+`cluster.nodes` without changing `server.primary`. The config file is
+atomically replaced with mode `0600` when discovered nodes are saved.
 
 `--shell completions SHELL` and `--shell init SHELL` provide shell integration
 for bash, zsh, fish, and PowerShell. `SHELL` may be omitted to use the shell
 named by the `SHELL` environment variable; `pwsh` is accepted as a PowerShell
-alias. The complete Cobra/Viper command tree,
-interactive TUI/GUI, remaining admin command groups, candidate address discovery/failover,
-primary promotion, self-update, and command parity remain unfinished.
+alias. Remaining admin resource groups, primary promotion, self-update, and
+full server-command parity remain unfinished.

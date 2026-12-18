@@ -19,8 +19,8 @@ make test
 Build products and caches are written outside the checkout under the
 project-scoped temporary directory. `make test` runs the Go analysis and unit
 suite, then builds and exercises the real server and CLI binaries in Docker.
-The binary tier covers public pages and health/API routes, first-run setup,
-administrator login, every currently routed admin section, the scheduler
+The binary tier covers selected public pages and health/API routes, first-run
+setup, administrator login, the listed admin-page smoke routes, the scheduler
 API, and the administrator appearance-preferences form and Bearer-token API,
 including persistence and validation failures.
 
@@ -30,6 +30,10 @@ The Docker runner accepts `DOCKER_TIMEOUT` (default `3600` seconds),
 `DOCKER_MEM` (default `8g`), `DOCKER_CPUS` (default `2`), and
 `DOCKER_CPU_SHARES` (default `256`). `PROJECT_TMP_DIR`, `GO_CACHE`, and
 `GO_BUILD` override the project-scoped temporary root and Go caches.
+The disposable application container places its run directory under
+`/tmp/{project_org}/{internal_name}/runs/` so the service account can traverse
+the path after startup drops privileges. The test trap removes that run
+directory when the container exits.
 
 Project CSS is split into the shared `common.css` and `components.css`, the
 public `public.css`, and the admin `admin.css`. The server generates

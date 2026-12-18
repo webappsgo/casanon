@@ -2,8 +2,8 @@
 
 Casanon displays a server-rendered consent banner on public pages until a
 visitor chooses **I Agree** or **Decline**. The choice is submitted with a
-same-origin POST protected by a short-lived CSRF token. The server accepts
-only the local public page paths as redirect targets.
+same-origin POST protected by a signed `csrf_token` cookie/form pair. The
+server accepts only the local public page paths as redirect targets.
 
 The `cookie_consent` cookie contains URL-escaped JSON and lasts one year.
 Both choices retain the essential category. **I Agree** also enables the
@@ -24,11 +24,21 @@ write them. The corresponding guest API routes are documented in [API](api.md).
 The consent banner uses the configured policy text, policy URL, policy
 version, button labels, banner messages, and preference controls. Operators
 can edit those values on `/server/administration/privacy`; the Bearer-token
-API is `GET` and `PATCH /api/v1/server/administration/privacy`. The public
-pages and privacy controls remain English-only; a small portion of the
-security administration interface has locale strings. The analytics category
-is a consent preference rather than an analytics integration: no analytics
-integration is currently active.
+API is `GET` and `PATCH /api/v1/server/administration/privacy`. Most public
+pages and privacy controls remain English-only; selected security pages and
+administration controls have locale strings.
+
+Analytics is optional and disabled until configured on
+`/server/administration/tracking`. Supported providers include Google
+Analytics, Matomo/Piwik, Open Web Analytics, Fathom, Plausible, Umami, Simple
+Analytics, and Cloudflare Web Analytics. Provider scripts and the Simple
+Analytics no-JavaScript pixel are rendered only when the visitor has granted
+analytics consent under the current policy version. They are omitted for Tor
+and I2P requests. When enabled, the visitor's browser contacts the selected
+provider directly, which can receive the visitor's IP address and analytics
+events; operators should list configured providers and data sharing in their
+privacy policy. Self-hosted provider URLs must use HTTPS, and the admin
+connection check blocks private or local network destinations and redirects.
 
 The privacy page reads the configured sale/sharing flag, sharing conditions,
 retention text, export/deletion availability, and third-party service list.

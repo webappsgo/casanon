@@ -17,6 +17,11 @@ The current API version is `v1`.
 | GET | `/api/graphql` | GraphQL prototype alias |
 | POST | `/api/graphql` | GraphQL prototype alias |
 | GET | `/api/autodiscover` | Public project/API/CLI metadata; the onion address is present only when Tor is running and `tor.expose` is enabled |
+| POST | `/api/v1/server/auth/login` | Validate administrator credentials; returns a 24-hour `adm_` Bearer login token, or a single-use partial token when two-factor verification is required |
+| POST | `/api/v1/server/auth/2fa` | Complete an administrator API login with TOTP or a recovery key and return a 24-hour Bearer login token |
+| POST | `/api/v1/server/auth/passkey/challenge` | Start a discoverable WebAuthn assertion for API sign-in |
+| POST | `/api/v1/server/auth/passkey/verify` | Verify a WebAuthn assertion and return a 24-hour `adm_` Bearer login token |
+| POST | `/server/auth/passkey/challenge`, `/server/auth/passkey/verify` | CSRF and same-origin protected browser passkey sign-in; success creates an administrator session cookie |
 | GET | `/api/v1/server/help` | Public Help page content as Markdown and registered Help pages |
 | GET | `/api/v1/server/help/mcp` | MCP connection details, resolved endpoint URLs, read-scoped tools, and the project section |
 | POST | `/api/v1/server/mcp`, `/api/mcp`, `/mcp` | MCP Streamable HTTP endpoint; Bearer token required |
@@ -34,10 +39,11 @@ The current API version is `v1`.
 | POST | `/server/{admin_path}/security/keypair/import` | Import an armored private key; multipart form |
 | POST | `/server/{admin_path}/security/keypair/export` | Download the armored private key |
 | POST | `/server/{admin_path}/security/keypair/delete` | Delete the active project keypair |
-| POST | `/server/{admin_path}/security/keypair/republish` | Retry pending publication to configured keyservers |
+| POST | `/server/{admin_path}/security/keypair/publish` | Publish or retry publication of the public key to configured keyservers |
 | GET | `/api/v1/server/administration/security/reports` | List security-report metadata; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/security/reports/{tracking_id}` | Update report status, severity, researcher-visible comment, disclosure date, or CVE; administrator Bearer token required |
 | POST | `/server/consent` | Browser form action for accept, decline, or granular consent save; same-origin and CSRF protected |
+| POST | `/server/announcements/dismiss` | Dismiss a configured public announcement for this browser; same-origin and CSRF protected |
 | POST | `/server/preferences` | Browser form action for theme and consent settings, including the preference reset action |
 | POST | `/server/ccpa` | Save or withdraw the browser's sale/sharing opt-out; sessionless, CSRF protected, and available when `privacy.data.sold` is enabled |
 | GET | `/server/preferences/sync` | Server-rendered export and import page; also negotiates text/plain and JSON |
@@ -48,6 +54,11 @@ The current API version is `v1`.
 | GET | `/api/v1/server/preferences/sync/import` | Stateless import; returns applied/ignored values and never writes consent or credentials |
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
+| GET, POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers` | List or create named external identity providers; credentials are accepted in write bodies and never returned |
+| GET, PATCH, DELETE | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}` | Read, update, or remove one external identity provider; administrator Bearer token required |
+| POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}/test` | Test provider connectivity and configuration without exposing provider credentials |
+| GET | `/api/v1/server/administration/security/auth/saml/providers/{provider}/metadata` | Download the provider's SP metadata XML |
+| POST | `/api/v1/server/administration/security/auth/saml/providers/{provider}/certificate` | Generate a new SAML SP certificate or upload a PEM certificate and key |
 | GET | `/api/v1/server/administration/admins/count` | Read the aggregate administrator count; no administrator listing is available |
 | POST | `/api/v1/server/administration/admins/invite` | Create an anonymous administrator invitation; the absolute URL is returned once, while only its SHA-256 hash is stored |
 | GET | `/api/v1/server/administration/admins/invites` | List only the authenticated administrator's invitations, without URLs or token hashes |
@@ -60,8 +71,18 @@ The current API version is `v1`.
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
 | GET | `/api/v1/server/administration/privacy` | Read the configured privacy and consent settings; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/privacy` | Update a partial set of validated privacy and consent settings |
+| GET | `/api/v1/server/administration/announcements` | Read `web.announcements.enabled` and the configured message list; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/announcements` | Replace the enabled flag and message list; invalid or duplicate IDs and invalid date ranges return `422` |
+| GET | `/api/v1/server/administration/{admin_username}/notifications` | Read the authenticated administrator's notification history, newest first; `?unread=true` filters unread items |
+| POST | `/api/v1/server/administration/{admin_username}/notifications/{notification_id}/read` | Mark one owned notification as read |
+| POST | `/api/v1/server/administration/{admin_username}/notifications/read-all` | Mark all of the authenticated administrator's notifications as read |
+| DELETE | `/api/v1/server/administration/{admin_username}/notifications` | Clear the authenticated administrator's personal history; security audit events are retained |
+| GET, PATCH | `/api/v1/server/administration/{admin_username}/notifications/preferences` | Read or partially update per-administrator WebUI and email event preferences; required security events stay enabled |
 | GET | `/api/v1/server/administration/security/settings` | Read the security policy, request budgets, browser headers, account lockout, and IP-block settings |
 | PATCH | `/api/v1/server/administration/security/settings` | Partially update security settings; unknown keys return `400`, invalid values return `422` |
+| GET | `/api/v1/server/administration/security/policy` | Read the effective disclosure policy Markdown and whether it uses the default |
+| PUT | `/api/v1/server/administration/security/policy` | Replace disclosure policy Markdown; content is limited to 65,536 UTF-8 bytes |
+| DELETE | `/api/v1/server/administration/security/policy` | Remove the disclosure policy override and restore the built-in default |
 | GET | `/api/v1/server/administration/security/ratelimit` | Read request-budget settings |
 | PATCH | `/api/v1/server/administration/security/ratelimit` | Partially update request-budget settings |
 | GET, POST | `/api/v1/server/administration/security/blocked-ips` | List active block records and create a manual block |
@@ -84,6 +105,8 @@ The current API version is `v1`.
 | POST | `/api/v1/server/administration/restart` | Require `{"confirm":"RESTART"}` and request a server restart |
 | GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
+| GET | `/api/v1/server/administration/branding` | Read branding and SEO settings; administrator Bearer token required |
+| PATCH | `/api/v1/server/administration/branding` | Partially update branding and SEO settings; unknown keys return `400`, invalid values `422`, and image data over 256 KiB decoded returns `413` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
 | GET | `/api/v1/server/administration/network/geoip` | Read country policy and installed GeoIP database metadata; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/network/geoip` | Update country policy, unknown/Tor behavior, content restrictions, and presets |
@@ -109,6 +132,7 @@ The current API version is `v1`.
 | DELETE | `/api/v1/server/administration/security/tokens/{id}` | Revoke one of the authenticated administrator's tokens |
 | GET | `/api/v1/server/administration/{username}/profile/token` | Read the authenticated administrator's masked profile-token metadata; returns `404` if none exists |
 | POST | `/api/v1/server/administration/{username}/profile/token` | Create or rotate the profile token after current-password reauthentication; returns the raw token once |
+| POST | `/api/v1/server/administration/{username}/profile/password` | Change the signed-in administrator's password using `{ "current_password", "new_password" }`; applies policy and history, revokes browser sessions, and returns `204` |
 | GET | `/api/v1/server/administration/scheduler` | Scheduler task list; administrator Bearer token required |
 | GET | `/api/v1/server/administration/scheduler/{id}` | Scheduler task details; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/scheduler/{id}` | Update `schedule` and/or `enabled`; validates cron/interval syntax and required-task constraints |
@@ -184,6 +208,39 @@ operator token from `secrets.yml`. Token creation is available in the signed-in
 administrator's profile page and through the profile-token API after
 current-password reauthentication. Token hashes and display metadata are
 stored; the raw value is shown only by successful create and rotate responses.
+A successful password, two-factor, or passkey API login returns a distinct
+24-hour `adm_` token; the API does not set a cookie. Login tokens appear in the
+token list with `login_token: true`, can be revoked like other tokens, and are
+removed by `token_cleanup` after expiry. They are not created through the
+named-token form.
+
+`POST /api/v1/server/administration/{username}/profile/security/totp/disable`
+requires the signed-in administrator's current password and exactly one of
+`totp_code` or `recovery_key`; both or neither returns `422`. A successful
+recovery-key request consumes the key atomically with disabling TOTP. The
+server-rendered form is at
+`/server/administration/{username}/profile/security/totp/disable` and uses the
+admin session and CSRF token.
+
+TOTP enrollment uses the Bearer routes
+`POST /api/v1/server/administration/{username}/profile/security/totp/setup`
+and `/totp/verify`, followed by
+`POST /api/v1/server/administration/{username}/profile/security/recovery-keys/ack`.
+The setup response returns the secret and `otpauth_url`; verification returns
+ten one-time recovery keys and an acknowledgement ID while enrollment remains
+pending. TOTP becomes active only after the acknowledgement succeeds. The
+server-rendered profile flow provides the same setup, verification, and
+acknowledgement steps without JavaScript.
+Recovery keys can be replaced with
+`POST /api/v1/server/administration/{username}/profile/security/totp/recovery-keys`.
+The request requires `current_password`, plus `totp_code` when TOTP is active
+or a `challenge_id` and WebAuthn `credential` for a passkey-only account. An
+account with no second factor supplies only the password. Passkey assertions
+use the five-minute, single-use
+`POST /api/v1/server/administration/{username}/profile/security/reauthenticate/passkey/challenge`
+challenge, bound to the authenticated account and session or Bearer token.
+Success returns ten replacement keys once and invalidates the previous set;
+responses are marked `Cache-Control: no-store`.
 A `read` token cannot make write requests, a `read-write` token cannot make
 delete requests or administrator actions, and rotation or revocation requires
 `global` scope. Listing returns only the caller's own token metadata.
@@ -231,6 +288,18 @@ Invalid proxy entries return `422` and identify their array index. The
 session-authenticated page and CSRF-protected form are at
 `/server/administration/network`.
 
+The public API mirrors About, Privacy and Terms at
+`/api/v1/server/about`, `/api/v1/server/privacy`, and
+`/api/v1/server/terms`. About and Terms return the configured operator source
+in a `markdown`, `html`, or `text` field (or the built-in page as Markdown).
+Privacy returns only its sanitized operator extension. Administrator content
+uses the Bearer-only `/api/v1/server/administration/pages/{about,privacy,terms}`
+GET/PATCH routes, a DELETE reset route, and a POST preview route. The separate
+`/api/v1/server/administration/footer` GET/PATCH API edits the optional footer
+HTML and returns a sanitized preview; an empty HTML value resets it.
+The branding GET/PATCH resource also carries validated site verification codes
+and custom verification meta tags in `seo.verification`.
+
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
@@ -267,8 +336,8 @@ unavailable resolvers return SERVFAIL; known I2P names have no synthetic
 A/AAAA records. Tor and I2P process status is
 reported by health and Network responses.
 
-The browser consent and preference-save forms require a same-origin request
-and a short-lived CSRF cookie/token pair. Consent responses set a one-year
+The browser consent and preference-save forms require the signed `csrf_token`
+cookie/form pair and same-origin checks. Consent responses set a one-year
 `cookie_consent` cookie and redirect to a local public page. Preference export
 and import are stateless: the short code contains only the theme and language
 values, while consent remains device-specific. Import is additive and writes

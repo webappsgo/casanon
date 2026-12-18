@@ -7,15 +7,126 @@ files are restricted to the current user. Supported settings are validated;
 invalid values generally fall back to defaults or a lower-priority layer and
 are logged.
 
-## Supported settings
+## Files
 
-The current file loader reads these keys:
+The configuration directory varies by platform; see [Paths](#paths) for the
+full platform table. Casanon creates `server.yml` on first start and loads
+optional `server.d/*.yml` and `server.d/*.yaml` files in byte-wise filename
+order. Hidden files, backups ending in `.bak`, `~` or `.orig`, other
+extensions, and subdirectories are ignored. `secrets.yml` is loaded after the
+configuration files and contains credentials and generated tokens. A legacy
+`server.yaml` filename is renamed to `server.yml` when the latter does not yet
+exist.
+
+## Precedence currently implemented
+
+For settings read from files, the effective order is built-in defaults,
+`server.yml`, each recognized drop-in in filename order, and `secrets.yml`.
+Supported every-start environment variables and command-line flags override
+the corresponding file values. The setting-specific sections below identify
+these overrides where known.
+
+For example, `server.port: 8080` in `server.yml` is replaced by
+`server.port: 8081` in `server.d/20-listener.yml`; `PORT=8082` overrides both,
+unless the explicit `--port 8083` flag is supplied.
+
+## Missing, empty, and invalid values
+
+Missing settings use their built-in default or a lower-precedence configured
+value. Empty strings are setting-specific: an empty `tor.binary` or
+`i2p.binary` requests automatic executable detection; an empty
+`i2p.sam_address` disables the external SAM fallback; an empty
+`notify.email.smtp_host` enables local SMTP relay detection; and an empty
+`page.help.content` selects the built-in Help page. For settings without an
+explicit empty-value meaning, leave the key unset to use a lower layer or the
+default. Invalid values are rejected where validation is implemented and may
+fall back; validation and diagnostic behavior is not yet complete for every
+configuration key. Invalid or duplicate `update.*` values are ignored with a
+warning naming the source file, line and key, and do not replace a valid value
+from a lower-priority layer. The loader checks configuration paths against
+the AI.md key catalogue and the gateway listener keys declared in IDEA.md.
+Unknown paths are ignored with one warning naming the source file, line, and
+key. Documented dynamic GeoIP maps, branding content, and webhook transport
+names remain supported. Per-key type and range validation is still incomplete.
+
+## Where changes are saved
+
+Config-backed admin settings write to the file currently supplying that key;
+credentials and generated service tokens are stored in `secrets.yml`. Other
+admin workflows persist to the application database. Environment- or
+flag-overridden settings cannot be changed through the settings form while
+that override is active. Per-key source reporting is available only for some
+settings; the full source catalogue required by AI.md is not yet complete.
+
+## Environment variables
+
+The current implementation applies these deployment-time overrides on each
+start:
+
+| Variable | Effect |
+| --- | --- |
+| `CONFIG_DIR`, `DATA_DIR`, `CACHE_DIR`, `LOG_DIR`, `BACKUP_DIR` | Select the corresponding directory; matching command-line flags take precedence. |
+| `LISTEN`, `PORT`, `MODE`, `DEBUG` | Override listener address, listener port, runtime mode, or debug mode; explicit matching flags take precedence. |
+| `PID_FILE` | Select the PID file path unless `--pid` is supplied. |
+| `DNS_PORT`, `SOCKS_PORT`, `HTTP_PROXY_PORT` | Override the respective protocol listener port. |
+
+`MODE` and `--mode` accept `production`, `development`, `debug`, and the
+aliases `prod`, `dev`, and `devel` (case-insensitive). A bad mode from a file,
+environment variable, or server flag is ignored with a warning so the next
+valid lower-priority value applies; if none is valid, the mode is
+`production`. The separate `--maintenance mode` command treats an invalid
+command argument as a usage error.
+
+Database and required-file probe failures put the health endpoint in
+`maintenance` state and reject mutating HTTP requests with `503 Service
+Unavailable`. Health responses include a fixed reason and message, the time
+maintenance began, and retry counters. Database and disk checks run through
+the scheduled health probe. Retry counters advance when a later health
+snapshot is refreshed after the configured interval; unrelated refreshes can
+still advance the counter, so exact scheduled-probe accounting remains
+unfinished. Reaching a positive `max_attempts` stops retrying until restart.
+Changes to these retry settings require a restart. If the database is
+unavailable, the administrator root page returns a read-only, sessionless
+diagnostic dashboard with the public maintenance details and fixed operator
+guidance. It does not show configuration values, paths, credentials, or logs;
+other non-health routes return 503. The dashboard shows a fixed missing-contact
+notice only when no administrator contact address can be read. Maintenance
+entry/recovery notifications and disk-pressure cleanup are not implemented.
+
+First-run seeding currently recognizes `I2P_ENABLED` and the `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_FROM_NAME`,
+`SMTP_FROM_EMAIL`, and `SMTP_PASSWORD` variables. SMTP values are written to
+configuration or `secrets.yml` on initial creation; later environment changes
+do not replace saved values. The full AI.md closed environment-variable
+catalogue is not implemented yet; variables not listed here should not be
+assumed to configure the application.
+
+## Cluster Mode
+
+Cluster configuration synchronization is not currently implemented. The
+loader treats any `server.d/cluster.yml` file as an ordinary drop-in, and does
+not generate it from a database or provide read-only degraded operation. Do
+not use it to distribute shared configuration between servers.
+
+## Upgrading
+
+The current loader renames `server.yaml` to `server.yml` if `server.yml` is
+absent. It does not yet migrate a `yaml.d/` directory to `server.d/`, or
+perform the full AI.md legacy-key migration and `.bak` preservation workflow.
+Make a private backup of configuration before upgrading between versions.
+
+## Reference
+
+This reference describes settings currently wired into the application. It is
+not yet a complete key-by-key catalogue of every setting specified by AI.md;
+check each feature page below for its current behavior and implementation
+status.
 
 | YAML key | Purpose |
 |----------|---------|
 | `server.address` | IP address for the HTTP listener; defaults to `[::]` |
 | `server.port` | HTTP listener port; a free port in `64000`–`64999` is selected and persisted when omitted |
-| `server.mode` | `production`, `development`, or `debug` |
+| `server.mode` | `production`, `development`, or `debug`; accepts and normalizes the `prod`, `dev`, and `devel` aliases |
 | `server.fqdn` | Hostname recorded for operator reference; it is not used as the public URL host |
 | `server.pid` | Create/check the server PID file on Unix outside application containers; defaults to `true` |
 | `server.daemonize` | Detach on a manual Unix start; defaults to `false` and is ignored for service-manager and container starts |
@@ -44,6 +155,8 @@ The current file loader reads these keys:
 | `limit.idle_timeout` | HTTP idle-connection timeout; defaults to `120s` |
 | `scheduler.timezone` | IANA timezone for cron schedules; defaults to `America/New_York` |
 | `scheduler.catch_up_window` | Maximum age for a missed scheduled task to run at startup; defaults to `1h` |
+| `maintenance.self_healing.retry_interval` | Delay between failed database or required-file health probes; defaults to `30s`, maximum `24h` |
+| `maintenance.self_healing.max_attempts` | Failed maintenance probes before automatic retries stop; defaults to `0` (unlimited) |
 | `scheduler.<task>.schedule` | Cron or `@every` schedule for a registered task |
 | `scheduler.<task>.enabled` | Task switch; tasks required by AI.md cannot be disabled |
 | `scheduler.<task>.retry_on_fail` | Whether to retry failures; the default is task-specific (`true` for GeoIP, blocklist, and CVE updates) |
@@ -52,6 +165,9 @@ The current file loader reads these keys:
 | `web.robots.allow` | Paths emitted as `Allow` rules in `/robots.txt`; defaults to `/` and `/api` |
 | `web.robots.deny` | Paths emitted as `Disallow` rules; defaults to `/server/{admin_path}` |
 | `web.cors` | CORS policy: `*` allows all origins without credentials; a comma-separated list can include origins, `fqdn`, or `remote` and adds HTTPS `DOMAIN` entries plus trusted-proxy-learned origins; an empty string disables CORS headers |
+| `web.security.policy` | Optional disclosure-policy Markdown, limited to 65,536 UTF-8 bytes; empty or whitespace uses the built-in policy |
+| `web.announcements.enabled` | Show active public announcements; defaults to `true` |
+| `web.announcements.messages` | List of announcement objects with unique `id`, `type`, `title`, `message`, ISO 8601 `start` and `end`, and `dismissible`; defaults to an empty list |
 | `page.help.content` | Optional Markdown content for `/server/help`; an empty value uses the built-in Help content |
 | `page.help.mcp` | Markdown project section for MCP help; first-run `server.yml` includes the Casanon default, and older configs without a value use the generated section |
 | `privacy.data.sold` | Whether the instance reports that data is sold or shared for value; defaults to `false` |
@@ -62,6 +178,9 @@ The current file loader reads these keys:
 | `privacy.consent.*` | Consent banner message(s), policy link and version, button labels, and preference controls |
 | `privacy.cookies.preferences_enabled`, `privacy.cookies.analytics_enabled` | Whether visitors may opt into these cookie categories; both default to `true` |
 | `privacy.third_party.services` | Operator-supplied third-party service, purpose, data sent, and HTTPS policy URL entries |
+| `tracking.type` | Analytics provider: empty disables tracking; supported values are `google`, `matomo`, `piwik`, `owa`, `fathom`, `plausible`, `umami`, `simple`, `cloudflare`, and `none` |
+| `tracking.id` | Provider-specific site or beacon identifier; unused by Simple Analytics |
+| `tracking.url` | HTTPS self-hosted provider URL; required for Matomo, Piwik, Open Web Analytics, and Umami, optional for Fathom and Plausible |
 | `notify.webui.position` | Toast location: `top-right` (default), `top-left`, `bottom-right`, or `bottom-left` |
 | `notify.webui.duration`, `notify.webui.warning_duration` | Automatic toast dismissal durations in seconds; defaults are 3 and 5, and `0` disables automatic dismissal |
 | `geoip.deny_countries`, `geoip.allow_countries` | Country-code deny list and optional allow-only list; both default to empty |
@@ -236,6 +355,13 @@ contains public content pages and API documentation allowed by those rules;
 it never lists API endpoints or administration paths. It returns `503` when
 the origin is unresolved.
 
+`seo.sitemap.max_urls` caps the number of listed public routes (the default
+is 50,000). Set `seo.sitemap.include_images: true` to add the configured
+OpenGraph image to each listed route when OpenGraph metadata is enabled.
+`seo.feed.title` overrides the Atom and RSS channel title; without it the
+display brand and then the project name are used. Casanon has no primary
+public item resource, so both feeds are valid and contain no entries.
+
 Other settings described in AI.md are not implemented yet. The current
 `secrets.yml` contains the generated operator token at `server.token`. It is
 created on first startup and retained across restarts. The token must use the
@@ -248,7 +374,7 @@ starts without operator authentication, and reports `secrets_unreadable` in
 degraded health. Repair the file and restart; Casanon does not replace it or
 generate credentials over it.
 
-## Trusted reverse proxies
+### Trusted reverse proxies
 
 Configure upstream proxies in `server.yml` or a `server.d/*.yml` drop-in:
 
@@ -286,14 +412,14 @@ single-value header must overwrite it rather than pass through client input.
 Both proxy settings are available on the authenticated Network page and take
 effect immediately after a successful save.
 
-## DNS forwarding
+### DNS forwarding
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `dns.enabled` | `true` | Enables the raw DNS UDP/TCP listener. |
 | `dns.address` | `[::]` | Address used by the UDP/TCP listener. |
 | `dns.port` | `53` | DNS UDP/TCP port. Resolvers require the standard port by default. |
-| `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS. Empty allows all clients. Configure in `server.yml` or a drop-in. |
+| `dns.allowed_sources` | `[]` | IP addresses or CIDRs allowed to query DNS, DoT, and DoH. Empty allows all clients. Configure in `server.yml` or a drop-in. |
 | `http_proxy.enabled` | `true` | Enables the public HTTP forward-proxy listener. |
 | `http_proxy.address` | `[::]` | Public HTTP proxy listener address. |
 | `http_proxy.port` | `3128` | Public HTTP proxy listener port. |
@@ -313,8 +439,10 @@ ports on every start. Address, enabled state, port, and source-range changes
 take effect after restart. Ordinary DNS queries are forwarded to the system-
 configured resolver. `.onion` queries use the managed Tor DNSPort and `.i2p`
 queries use the local I2P SAM address book. Unknown overlay names return
-NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P destinations
-do not synthesize A/AAAA records. UDP/TCP listeners are disabled with
+NXDOMAIN; unavailable overlay resolvers return SERVFAIL. A successful I2P
+address-book lookup does not yield an IP address, so A and AAAA questions
+return NOERROR with an empty answer section (NODATA). DNS responses are not
+cached. UDP/TCP listeners are disabled with
 `dns.enabled: false`; the `/dns-query` DoH endpoint remains available. The
 application can serve HTTPS and DNS-over-TLS with a valid configured or
 discovered certificate; otherwise configure a trusted reverse proxy to serve
@@ -329,14 +457,15 @@ interfaces. Casanon tries each configured server and retries over TCP when a
 UDP reply is truncated. There is no separate upstream setting in `server.yml`.
 The `.onion` resolver uses the managed Tor DNSPort and `.i2p` uses the local
 I2P SAM address book. Unknown overlay names return NXDOMAIN; unavailable
-overlay resolvers return SERVFAIL. Known I2P destinations do not synthesize
-A/AAAA records. The UDP/TCP listeners bind to
+overlay resolvers return SERVFAIL. A successful I2P address-book lookup does
+not yield an IP address, so A and AAAA questions return NOERROR with an empty
+answer section (NODATA). DNS responses are not cached. The UDP/TCP listeners bind to
 `dns.address`. `dns.allowed_sources` supports individual IPs and CIDRs; an
 empty list allows IPv4 and IPv6 clients. DNS-over-TLS is
 available on port 853 when certificate lookup succeeds, and uses the same
 source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 
-## Metrics
+### Metrics
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -356,7 +485,7 @@ regenerated there; the Loki status token is separate from the outbound push
 credential. Each new value is shown once. The Bearer-token API is available at
 `/api/v1/server/administration/metrics` and returns regenerated credentials once.
 
-## Paths
+### Paths
 
 Use `--config`, `--data`, `--cache`, `--log`, and `--backup` to override their
 respective paths. `--pid` sets the PID file path; `PID_FILE` supplies the same
@@ -375,7 +504,7 @@ default is `/var/run/webappsgo/casanon/casanon.pid` for privileged startup and
 The `~` paths are relative to the account running Casanon. Run `casanon --help`
 for the path override flags.
 
-## Environment and precedence
+### Environment and precedence
 
 `CONFIG_DIR`, `DATA_DIR`, `CACHE_DIR`, `LOG_DIR`, and `BACKUP_DIR` override
 default paths. `LISTEN`, `PORT`, `MODE`, and `DEBUG` provide environment

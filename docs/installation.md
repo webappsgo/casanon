@@ -13,6 +13,16 @@ Debug binaries for the supported platforms are written outside the checkout to
 the project-scoped temporary directory selected by the Makefile. This build is
 not a production release.
 
+## Release binaries
+
+Versioned GitHub releases publish statically linked server and client binaries
+for Linux, macOS, Windows, and FreeBSD. Select the asset matching the target
+operating system and architecture from the [Casanon releases page](https://github.com/webappsgo/casanon/releases).
+Server assets are named `casanon-{os}-{arch}` and client assets are named
+`casanon-cli-{os}-{arch}`; Windows assets end in `.exe`. Each versioned
+release includes `sha256.txt` and `sha512.txt` checksums covering its assets.
+Verify downloaded binaries against the matching checksums before installing.
+
 ## Container images
 
 `docker/Dockerfile` builds the standard image and `docker/Dockerfile.dev`
@@ -36,18 +46,24 @@ available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
 reverse proxy. HTTPS supports configured certificates, and DNS-over-TLS uses
 port 853 when a valid certificate is available. ACME issuance and renewal,
-DNS cache, full RFC conformance coverage, and aggregate bandwidth accounting
-remain unfinished. `.onion` DNS uses the managed Tor DNSPort and `.i2p` DNS
-uses the local SAM address book. The HTTP
+full RFC conformance coverage, and aggregate bandwidth accounting remain
+unfinished. DNS responses are not cached. `.onion` DNS uses the managed Tor
+DNSPort and `.i2p` DNS uses the local SAM address book. A successful I2P
+address-book lookup confirms the destination name but supplies no IP address;
+A and AAAA queries therefore return NOERROR with an empty answer section
+(NODATA). Unknown overlay names return NXDOMAIN, and an unavailable overlay
+resolver returns SERVFAIL. The HTTP
 proxy listens on port 3128 and SOCKS5 on port 9050. Both route clearnet and
 onion traffic through managed Tor. Outbound `.i2p` destinations fail closed;
 I2P is used for eepsite hosting and local address-book DNS lookups. DNS, HTTP proxy, and SOCKS clients
 can be restricted with `dns.allowed_sources`, `http_proxy.allowed_sources`,
 and `socks.allowed_sources` in `server.yml` or a drop-in; empty lists permit
-all clients. Do not expose these images as a
-complete public gateway. PostgreSQL and Valkey
-integration is also not yet implemented by the application, so the all-in-one
-image is not ready for production deployment.
+all clients. The Compose file publishes the DNS, DoT, HTTP proxy, and SOCKS
+ports on all host interfaces. That default is appropriate only when public
+gateway access is intended; otherwise restrict sources in Casanon and the
+host firewall before exposing those ports. PostgreSQL and Valkey integration
+is not yet implemented by the application, so the all-in-one image is not
+ready for production deployment.
 
 ## Operating-system services
 

@@ -17,7 +17,10 @@ active implementation. The public pages, health endpoints, initial
 administrator setup, DNS, HTTP proxy, and SOCKS listeners are available.
 Ordinary DNS queries use the system resolver; `.onion` queries use Tor
 DNSPort and `.i2p` queries use the local I2P SAM address book. Unknown overlay
-names return NXDOMAIN and unavailable overlay resolvers return SERVFAIL.
+names return NXDOMAIN and unavailable overlay resolvers return SERVFAIL. A
+successful I2P address-book lookup confirms a destination name but cannot
+provide an IP address; A and AAAA queries return NOERROR with an empty answer
+section (NODATA).
 Aggregate bandwidth enforcement remains unfinished. The authenticated admin
 console manages server, network, email, backup, metrics, scheduler, logs, and
 web settings. Email delivery is disabled unless an SMTP relay passes its
@@ -30,19 +33,19 @@ proxy. The SOCKS5 listener uses port 9050 and the HTTP proxy listens on port
 destinations through managed Tor. Outbound `.i2p` destinations fail closed;
 I2P is used for eepsite hosting and local address-book DNS lookups.
 
-## Product scope
+## Features
 
 - Public DNS, HTTP proxy, and SOCKS gateway services with configurable source
   address restrictions.
 - Tor hidden-service and outbound routing, plus I2P eepsite hosting. Outbound
   I2P proxying and Tor relay or exit-node functionality are outside the scope
   defined by AI.md.
-- A planned shared aggregate bandwidth cap with configurable accounting
-  periods; aggregate accounting is not implemented yet.
+- A shared aggregate bandwidth cap with configurable accounting periods;
+  aggregate accounting is required by the product but is not implemented yet.
 - A public web interface with an authenticated administration area.
 
 Aggregate bandwidth accounting remains unfinished, so the gateway is not
-ready for public operation. The UDP/TCP listener defaults to
+ready for production public operation. The UDP/TCP listener defaults to
 `53` and can be changed with
 `dns.port` or the `DNS_PORT` environment variable. `HTTP_PROXY_PORT` and
 `SOCKS_PORT` override their configured listener ports. Set
@@ -64,32 +67,82 @@ and caches are stored under the project-scoped temporary directory described
 by the Makefile.
 
 The repository includes standard, development, and all-in-one Docker image
-definitions under `docker/`. Gateway listeners and PostgreSQL/Valkey
-application integration remain incomplete, so these images are not ready to
-operate as a public gateway. See [installation](docs/installation.md) for the
-current deployment status.
+definitions under `docker/`. The DNS, HTTP proxy, and SOCKS listeners are
+implemented; aggregate bandwidth enforcement and PostgreSQL/Valkey application
+integration remain incomplete. See [installation](docs/installation.md) for
+the deployment status and listener exposure defaults.
+
+### Docker Compose
+
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
+
+The default Compose file publishes gateway listeners on host interfaces. Apply
+source restrictions and firewall policy appropriate to the deployment.
+
+### Binary
+
+Download server and client assets for the target operating system and
+architecture from the [versioned releases](https://github.com/webappsgo/casanon/releases).
+Asset names and checksum instructions are in the
+[installation guide](docs/installation.md).
+
+### systemd
+
+```bash
+sudo ./casanon --service --install
+sudo systemctl enable --now casanon
+```
 
 ## Client
 
 The companion command-line client is built as `casanon-cli` from
 `src/client`. It supports health checks, username/password login with a 2FA
-exchange, local logout, and blocklist administration commands. The full
-AI.md PART 33 command set, interactive terminal interface, and secure Windows
-password entry are still unfinished.
+exchange, local logout, and blocklist administration commands. An interactive
+setup flow and initial terminal menu are available; full AI.md PART 33 command
+parity and self-update remain unfinished.
+
+### Install
+
+Download the `casanon-cli-{os}-{arch}` asset for the target platform from the
+[versioned releases](https://github.com/webappsgo/casanon/releases). See the
+[CLI guide](docs/cli.md) for configuration and token handling.
+
+### Configure
+
+Set `server.primary` in the client configuration or pass a URL with `--server`:
+
+```bash
+casanon-cli --server https://YOUR_SERVER health
+```
+
+### Usage
+
+```bash
+casanon-cli --help
+casanon-cli --server https://YOUR_SERVER health
+```
 
 ## Configuration
 
 The product's configuration behavior follows [AI.md](AI.md), with the Tor,
 I2P, DNS, proxy, routing, and bandwidth contracts in [SPEC.md](SPEC.md).
+The server creates `server.yml` on first start and reads sorted drop-ins from
+`server.d/`; credentials and generated tokens are stored in `secrets.yml`.
+See the [configuration reference](docs/configuration.md) for platform paths,
+supported overrides, gateway listener settings, and current implementation
+gaps.
 
 ## Documentation
 
 The source documentation is in [`docs/`](docs/index.md). Read the
 [installation](docs/installation.md), [configuration](docs/configuration.md),
 [API](docs/api.md), [administration](docs/admin.md),
-[security](docs/security.md), and
-[translation guide](docs/translating.md) before operating or contributing to
-the project. ReadTheDocs hosting is not currently available, so this README
+[security](docs/security.md), [integrations](docs/integrations.md),
+[privacy and consent](docs/privacy-consent.md), [development](docs/development.md),
+and [translation guide](docs/translating.md) before operating or contributing
+to the project. ReadTheDocs hosting is not currently available, so this README
 does not link to a hosted documentation site.
 
 ## API
@@ -97,10 +150,32 @@ does not link to a hosted documentation site.
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
 specified by RFC 8484. Clearnet queries are forwarded to system-configured DNS
 servers; `.onion` queries use the managed Tor DNSPort and `.i2p` queries use
-the local I2P SAM address book. Unknown overlay names return NXDOMAIN and
-unavailable overlay resolvers return SERVFAIL. UDP and TCP are also available on port 53. DoT uses
+the local I2P SAM address book. Successful I2P lookups return NOERROR/NODATA
+for A and AAAA queries because I2P destinations are not IP addresses. Unknown
+overlay names return NXDOMAIN and unavailable overlay resolvers return
+SERVFAIL. UDP and TCP are also available on port 53. DoT uses
 port 853 when a valid certificate is available. The broader API inventory is maintained in [IDEA.md](IDEA.md);
 implementation behavior follows [AI.md](AI.md).
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /server/healthz` | Public health response. |
+| `GET`, `POST /dns-query` | DNS-over-HTTPS wire-format queries. |
+| `GET /api/v1/server/auth/check` | Validate a Bearer token without returning it. |
+
+```bash
+curl -H 'Accept: application/json' https://YOUR_SERVER/server/healthz
+```
+
+## Other
+
+### Troubleshooting
+
+- Check container output with
+  `docker compose -f docker/docker-compose.yml logs casanon`.
+- Check service health with `casanon --status` or the health endpoint above.
+- Review [Installation](docs/installation.md) and
+  [Configuration](docs/configuration.md) for listener and resolver setup.
 
 ## Development
 

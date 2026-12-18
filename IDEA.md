@@ -26,8 +26,13 @@ The public gateway includes these services:
 - I2P eepsite hosting and local address-book DNS lookup when enabled.
 - A built-in DNS resolver available over UDP/TCP on port 53, DNS-over-TLS on
   port 853, and DNS-over-HTTPS through the public HTTPS web endpoint. It
-  resolves ordinary names and routes `.onion` and `.i2p` lookups to their
-  corresponding overlay networks.
+  resolves ordinary names through the system resolver and routes `.onion` and
+  `.i2p` lookups only to their corresponding overlay resolvers. Unknown
+  overlay names return NXDOMAIN; an unavailable overlay resolver returns
+  SERVFAIL. A known I2P destination returns NOERROR with no address records,
+  because an I2P destination is not an IP address. DNS wire behavior follows
+  RFC 1034, RFC 1035, RFC 2181 and RFC 6891; DNS-over-TLS follows RFC 7858,
+  DNS-over-HTTPS follows RFC 8484, and `.onion` handling follows RFC 7686.
 - An HTTP forward proxy on port 3128 and a SOCKS5 proxy on port 9050 for
   client traffic. Both route `.onion` and clearnet destinations through Tor;
   outbound `.i2p` destinations fail closed.
@@ -95,6 +100,27 @@ gateway is still visible to the gateway operator.
 DNS resolves names but does not itself proxy application traffic. Clients that
 need Tor-routed clearnet access must send that traffic through the HTTP proxy
 or SOCKS service. I2P DNS lookup does not provide I2P application egress.
+
+### Gateway listener configuration
+
+The public gateway listeners are enabled by default and bind all interfaces.
+An empty source-range list permits every source; the operator may restrict
+each service independently.
+
+| Key | Default | Meaning |
+|-----|---------|---------|
+| `dns.enabled` | `true` | Enable UDP/TCP DNS on the DNS listener. |
+| `dns.address` | `[::]` | Bind address for DNS transports. |
+| `dns.port` | `53` | UDP/TCP DNS port. |
+| `dns.allowed_sources` | `[]` | Source IPs and CIDRs allowed to use DNS, including DoT and DoH. |
+| `http_proxy.enabled` | `true` | Enable the HTTP forward proxy. |
+| `http_proxy.address` | `[::]` | Bind address for the HTTP forward proxy. |
+| `http_proxy.port` | `3128` | HTTP forward-proxy port. |
+| `http_proxy.allowed_sources` | `[]` | Source IPs and CIDRs allowed to use the HTTP proxy. |
+| `socks.enabled` | `true` | Enable the SOCKS5 service. |
+| `socks.address` | `[::]` | Bind address for SOCKS5. |
+| `socks.port` | `9050` | SOCKS5 port. |
+| `socks.allowed_sources` | `[]` | Source IPs and CIDRs allowed to use SOCKS5. |
 
 The product's primary user is the server operator. Regular end-user accounts,
 organizations, and user-owned custom domains are optional capabilities and are
@@ -226,15 +252,42 @@ Other HTTP API routes are defined by AI.md.
 ### SAML implementation dependency
 
 The SAML 2.0 service-provider adapter uses `github.com/russellhaering/gosaml2`
-v0.12.0 from https://github.com/russellhaering/gosaml2. It provides SAML
-service-provider metadata, authentication requests, ACS response validation,
-and XML signature verification. This avoids GO-2026-6909, which affects every
-unpatched upstream `github.com/crewjam/saml` release. The repository's
-`govulncheck` gate must confirm the selected dependency tree is clean.
+v0.12.0 from the maintained upstream repository at
+https://github.com/russellhaering/gosaml2. The official v0.12.0 release
+provides service-provider metadata, authentication requests, ACS response
+validation, XML signature verification, and SLO primitives. Its module graph
+uses `github.com/russellhaering/goxmldsig` v1.6.1 and contains no
+`github.com/crewjam/saml` dependency. This avoids GO-2026-6909, the
+crewjam/saml nil-pointer and namespace-blind NameID advisory. The official OSV
+query returned no entries for gosaml2 v0.12.0 or goxmldsig v1.6.1 at review
+time; the repository's `govulncheck` gate must still confirm the full selected
+dependency tree is clean.
 
 ### Page routes
 
 | Method | Path | Page or action | Auth | Purpose | Form fields / paired API route |
 |--------|------|---------------|------|---------|--------------------------------|
+| GET | `/assets/{asset}` | Branding image asset | None | Serve a validated branding image from the data assets directory | N/A |
 | GET | `/server/about` | About the gateway | None | Explain the gateway and its privacy model | N/A |
-| POST | `/server/administration/security/locked-accounts/{kind}/{id}/unlock` | Unlock a locked administrator account | Administrator session and CSRF token | Release the selected soft, hard, or permanent administrator lock and record the security audit event | `csrf`, `kind`, `id`; no separate public API route |
+| GET | `/server/administration/branding` | Branding and SEO settings | Administrator session | Edit display name, tagline, metadata, logos, theme and search/social metadata | N/A |
+| POST | `/server/administration/branding` | Branding and SEO settings | Administrator session and CSRF protection | Partially save branding and SEO values; optional image uploads are stored in the data assets directory | Branding form fields and optional `logo_file`, `favicon_file`, `og_image_file` parts; paired API route in AI.md PART 17 |
+| GET | `/server/administration/pages` | Content pages index | Administrator session | Link to the five standard public-page editors without changing content | N/A |
+| GET | `/server/administration/seo` | SEO verification | Administrator session | Manage Google, Bing, Yandex and custom site verification tags | N/A |
+| POST | `/server/administration/seo` | SEO verification | Administrator session and CSRF protection | Validate and save the site's verification metadata | `csrf_token`, `verification.google`, `verification.bing`, `verification.yandex`, `verification.custom`; paired API route in AI.md PART 17 Branding |
+| POST | `/server/announcements/dismiss` | Dismiss a public announcement | Sessionless, same-origin and CSRF protected | Hide a dismissible announcement for this browser while its configured ID stays unchanged | `csrf_token`, `id`, optional `return_to`; no API route |
+| GET | `/server/administration/{admin_username}/profile/security` | Account security | Administrator session | Show the signed-in admin's TOTP, passkey and recovery-key status | N/A |
+| GET | `/server/administration/{admin_username}/profile/security/passkey/setup` | Passkey setup | Administrator session | Show the browser passkey enrollment form | N/A |
+| POST | `/server/administration/{admin_username}/profile/security/passkey/setup` | Account security | Administrator session and CSRF protection | Reauthenticate and start a five-minute WebAuthn registration challenge | JSON `current_password`; response includes `challenge_id` and WebAuthn creation options |
+| POST | `/server/administration/{admin_username}/profile/security/passkey/register` | Account security | Administrator session and CSRF protection | Consume the registration challenge, save the passkey pending recovery-key acknowledgment, and return recovery keys once | JSON `challenge_id`, `credential`, and optional `name` |
+| GET | `/server/administration/security/policy` | Disclosure policy | Administrator session | Edit the public disclosure policy Markdown | N/A |
+| POST | `/server/administration/security/policy` | Disclosure policy | Administrator session and CSRF protection | Save validated policy Markdown and audit its byte length | `csrf_token`, `policy`; paired API route in AI.md PART 11 |
+| POST | `/server/administration/security/policy/reset` | Disclosure policy | Administrator session and CSRF protection | Clear the saved policy and restore the built-in default | `csrf_token`; paired API route in AI.md PART 11 |
+| POST | `/server/administration/{admin_username}/profile/password` | Administrator profile | Administrator session and CSRF protection | Change the signed-in admin's password under the active password policy, retain configured history, revoke other sessions, and send the security notification | `csrf_token`, `current_password`, `new_password`, `confirm_password`; paired API route in AI.md PART 17 |
+| GET | `/server/administration/{admin_username}/profile/security/totp/setup` | TOTP setup | Administrator session | Start the authenticator enrollment flow | N/A |
+| POST | `/server/administration/{admin_username}/profile/security/totp/setup` | TOTP setup | Administrator session and CSRF protection | Verify the current password and show the one-time secret, QR code and verification form | `csrf_token`, `current_password`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/{admin_username}/profile/security/totp/verify` | TOTP setup | Administrator session and CSRF protection | Verify the authenticator code and display recovery keys once | `csrf_token`, `code`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/{admin_username}/profile/security/recovery-keys/ack` | TOTP setup | Administrator session and CSRF protection | Acknowledge saving the one-time recovery keys and activate TOTP | `csrf_token`, `acknowledgement_id`, `acknowledged`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/{admin_username}/profile/security/totp/disable` | Account security | Administrator session and CSRF protection | Disable TOTP after current-password and second-factor verification | `csrf_token`, `current_password`, exactly one of `totp_code` or `recovery_key`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/{admin_username}/profile/security/passkey/{id}/rename` | Account security | Administrator session and CSRF protection | Rename one of the signed-in admin's passkeys | `csrf_token`, `name`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/{admin_username}/profile/security/passkey/{id}/delete` | Account security | Administrator session and CSRF protection | Revoke one of the signed-in admin's passkeys after current-password verification | `csrf_token`, `current_password`; paired API route in AI.md PART 17 |
+| POST | `/server/administration/security/locked-accounts/{kind}/{id}/unlock` | Unlock a locked administrator account | Administrator session and CSRF token | Release the selected soft, hard, or permanent administrator lock and record the security audit event | `csrf_token`, `kind`, `id`; no separate public API route |

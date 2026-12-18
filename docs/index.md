@@ -1,18 +1,41 @@
 # Casanon
 
 Casanon is a self-hosted gateway for Tor and clearnet destinations, with I2P
-eepsite hosting. The current server includes server-rendered home, about,
-privacy, terms, help, and
-preferences pages, health endpoints, OpenAPI discovery, initial administrator
-setup, a command-line health client, an optional managed Tor hidden service, and
-clearnet DNS forwarding through the system resolver over UDP, TCP, DNS-over-TLS
-when a valid certificate is available, and the `/dns-query` DoH endpoint.
-Overlay DNS now uses managed Tor DNSPort and the I2P SAM address book; DNS
-cache and full RFC conformance coverage remain unfinished. Aggregate bandwidth
-enforcement and many administration workflows remain unfinished. The HTTP
-forward proxy and SOCKS listeners route clearnet and onion destinations
-through Tor. Outbound `.i2p` proxy destinations are unsupported and fail
-closed; I2P supports eepsite hosting and local address-book DNS lookups.
+eepsite hosting. The server includes server-rendered public and administration
+pages, health endpoints, OpenAPI discovery, administrator setup, a command-line
+client, a managed Tor hidden service, DNS forwarding, and HTTP and SOCKS
+proxies. Ordinary DNS names use the operating system's configured resolvers;
+`.onion` names use Tor's managed DNSPort, and `.i2p` names use the local I2P
+address book. DNS responses are not cached. Aggregate bandwidth enforcement
+and several administration workflows remain unfinished. The HTTP forward proxy
+and SOCKS listener route clearnet and onion destinations through Tor. Outbound
+`.i2p` proxy destinations fail closed; I2P supports eepsite hosting and local
+address-book lookups.
+
+## Quick start
+
+Review the published ports and decide whether the public DNS, HTTP proxy, and
+SOCKS listeners should accept every source. Then start the Compose deployment:
+
+```bash
+docker compose -f docker/docker-compose.yml up -d
+```
+
+The web interface is bound to `172.17.0.1:64580` by default. The protocol
+listeners are published on their configured ports; empty source allowlists
+permit all clients. See [Installation](installation.md) and
+[Configuration](configuration.md) before exposing the host to an untrusted
+network.
+
+## Features
+
+- DNS forwarding through the system resolver, managed Tor DNSPort, and local
+  I2P address book.
+- HTTP and SOCKS proxy access to clearnet and `.onion` destinations through
+  Tor, with `.i2p` egress rejected.
+- Tor hidden-service hosting and optional I2P eepsite hosting.
+- Server-rendered public pages, administrator controls, health and metrics
+  endpoints, and the `casanon-cli` client.
 
 ## Documentation
 
@@ -26,6 +49,13 @@ closed; I2P supports eepsite hosting and local address-book DNS lookups.
 - [Integrations](integrations.md)
 - [Development](development.md)
 - [Translating](translating.md)
+
+## Links
+
+- [Source repository](https://github.com/webappsgo/casanon)
+- [MIT License](https://github.com/webappsgo/casanon/blob/main/LICENSE.md)
+- API routes: `/server/docs/swagger` and `/server/docs/graphql` (available on a
+  running Casanon server)
 
 ## Runtime pages
 
@@ -51,8 +81,10 @@ proxy, serve `/dns-query` through that proxy. Ordinary DNS queries use the
 operating system's configured DNS servers, with no separate application
 upstream setting. `.onion` lookups use the managed Tor DNSPort and `.i2p`
 lookups use the local I2P SAM address book. Unknown overlay names return
-NXDOMAIN and unavailable overlay resolvers return SERVFAIL; known I2P
-destinations do not produce synthetic A or AAAA records. The HTTP proxy on
+NXDOMAIN and unavailable overlay resolvers return SERVFAIL. A successful I2P
+address-book lookup confirms the destination name, but DNS has no IP address
+to return, so A and AAAA queries return NOERROR with an empty answer section
+(NODATA). The HTTP proxy on
 port 3128 and SOCKS5 listener on port 9050 route clearnet and onion
 destinations through Tor. Outbound `.i2p` destinations fail closed because
 I2P does not provide outbound proxying.

@@ -18,12 +18,12 @@ The canonical `/.well-known/security.txt` endpoint on a running instance
 publishes this reporting URL and the instance's disclosure policy URL.
 
 Maintainers will acknowledge a report within 48 hours, assess its impact, and
-coordinate a fix and disclosure timeline with the reporter. The target is to
-release a critical fix within 14 days when a safe fix can be prepared in that
-time. The reporter will be kept informed if investigation or remediation
-requires longer.
+coordinate a fix and disclosure timeline with the reporter. Coordinated
+disclosure allows up to 90 days from the private report, ending earlier when
+a fix is released, as described by the instance security policy. The reporter
+will be kept informed if investigation or remediation requires longer.
 
 The application serves `/.well-known/security.txt` with this GitHub private
-reporting URL, a request-specific disclosure policy URL, and a renewable
-expiry. The instance-specific security pages, contact form, and coordinated
-report workflow are not implemented yet.
+reporting URL, the instance policy at `/server/security/policy`, the report
+form at `/server/contact?security_id=...`, and a renewable expiry. The public
+security overview is at `/server/security`.

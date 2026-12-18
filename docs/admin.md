@@ -14,6 +14,62 @@ settings still need their complete workflows.
 Every admin page shares a footer linking to server information and the project
 documentation. Its status indicator reflects the page's current health status.
 
+## Database settings
+
+The Database page at `/server/administration/database` edits the database
+connection used after the next server restart. It supports SQLite, libSQL,
+PostgreSQL, MySQL, and Microsoft SQL Server settings. The page can validate
+settings and submit a connection test; this build currently has only the SQLite
+storage driver, so remote database tests report that the selected driver is
+unavailable. Saving configuration does not switch or migrate the live database.
+
+Passwords and libSQL tokens are write-only and stored in `secrets.yml`; leave
+a secret field empty to retain its current value. Credential-bearing connection
+URLs are also stored there and are never rendered back into the page. The
+settings API is available to administrator Bearer tokens at
+`PUT /api/v1/server/administration/settings/database` and
+`POST /api/v1/server/administration/settings/database/test`. Omitted or empty
+secret fields remain unchanged; an explicit JSON `null` clears the corresponding
+secret. Successful saves require a restart.
+
+## Branding and SEO
+
+The Branding & SEO page at `/server/administration/branding` edits the
+display name, tagline, metadata description, logo, favicon, default theme,
+accent color, keywords, author, OpenGraph and Twitter card settings, canonical
+origin, robots indexing preference, extra meta tags, and validated site
+verification codes. The form requires the
+administrator session and CSRF token. Optional PNG, JPEG, WebP, ICO, and
+restricted SVG uploads are limited to 256 KiB and stored under
+`{data_dir}/assets/` as content-addressed files. The Bearer API at
+`/api/v1/server/administration/branding` reads and partially updates the same
+settings; image values may reference an existing asset, HTTPS URL, or data URI.
+Missing local assets and invalid values are rejected.
+
+The SEO Verification page at `/server/administration/seo` separately edits
+Google, Bing, Yandex, and custom verification tags. The form uses the same
+administrator-session and CSRF protections and validation as branding.
+
+Public page rendering uses the configured brand name and image, description,
+canonical URL, keywords, author, extra meta tags, OpenGraph and Twitter fields,
+and the site-wide no-index setting. About, Privacy and Terms editors are under
+`/server/administration/pages/{about,privacy,terms}`. They store optional
+operator content in `branding.content.*`, retain the built-in About and Privacy
+sections, and allow Terms content to replace the built-in terms. The index at
+`/server/administration/pages` links to all five standard page editors. The Footer
+editor at `/server/administration/footer` stores optional sanitized HTML before
+the built-in footer rows. Editors provide sanitized previews and reset actions.
+The matching Bearer APIs are under
+`/api/v1/server/administration/pages/{page}` and
+`/api/v1/server/administration/footer`; image caching, variants and clustered
+asset synchronization remain pending.
+
+The public sitemap honors `seo.sitemap.max_urls` and
+`seo.sitemap.include_images`; when image entries are enabled, it includes the
+configured OpenGraph image only while OpenGraph metadata is enabled. Empty
+Atom and RSS feeds use the configured feed title, falling back to the display
+brand and then the project name.
+
 ## First-run setup
 
 On first startup, Casanon creates a one-time setup token in
@@ -36,6 +92,15 @@ and authenticated pages use a separate administration shell and stylesheet at
 administration path. Unauthenticated requests to protected routes go to the
 shared login form.
 
+External administrator sign-in supports named OIDC, LDAP, and SAML providers.
+Manage providers at `/server/administration/security/auth`; provider-family
+pages allow administrators to create, edit, test, enable, disable, and remove
+configurations. Provider secrets remain encrypted in the secrets file and are
+not shown again after saving. External accounts are synchronized only when
+their mapped groups grant Server Admin access. Each synchronized account has a
+local fallback password, and enrolled TOTP or recovery-key checks apply after
+either local or external credential verification.
+
 Admin usernames cannot match a reserved administration section such as
 `settings`, `security`, `users`, or `setup`, regardless of letter case. This
 keeps account routes distinct from server-management routes. Each signed-in
@@ -51,6 +116,26 @@ pages.
 The scheduler and server-information pages format displayed timestamps with
 these date and time choices in the server timezone (`TZ`, defaulting to
 `America/New_York`); machine-readable timestamps remain UTC.
+
+The profile links to `/server/administration/{username}/profile/security` for
+TOTP and passkey status and recovery-key counts. The TOTP setup flow verifies
+the current password, displays a QR code and manual key, verifies an
+authenticator code, and requires acknowledgement after showing ten
+single-use recovery keys. Secret and recovery-key responses are not cached.
+Disabling an enrolled TOTP credential requires the current password and
+exactly one current TOTP code or unused recovery key. The recovery-key path
+consumes that key in the same database transaction that removes TOTP; recovery
+keys remain available if an active passkey still needs them.
+Registered passkeys can be renamed or revoked from this page; revocation
+requires the current password. The dedicated passkey setup page requires the
+current password, then uses a CSRF-protected WebAuthn registration ceremony.
+New passkeys remain pending until the administrator acknowledges the one-time
+recovery keys. The ceremony requires JavaScript and a compatible authenticator;
+TOTP remains available without JavaScript. Recovery keys can be regenerated
+from this page after entering the current password and the account's active
+second factor. Passkey-only accounts use a five-minute WebAuthn reauthentication
+challenge; accounts without a second factor use the password alone. Replacing
+the set invalidates every previous key, and the new ten keys are shown once.
 
 The login page accepts either the primary administrator's username and
 password or the operator token from `secrets.yml`. These are separate forms;
@@ -88,17 +173,50 @@ immediately. The Network page below covers listener and trusted-proxy
 settings. Dedicated Tor and I2P pages show their service status and expose
 currently supported actions.
 
+The Announcements page at `/server/administration/announcements` edits
+`web.announcements.enabled` and the complete `web.announcements.messages` list.
+Each message has a unique ID, one of the warning/info/error/success types, a
+title, message, ISO 8601 start and end times with explicit time zones, and a
+dismissible flag. Active messages appear in the public page banner dock;
+dismissal is a same-origin, CSRF-protected form and stays saved for the browser
+while the announcement ID remains unchanged. The editor uses a server-rendered form with the admin
+session and CSRF token. It can add one message per save and remove checked rows;
+the Bearer API at `/api/v1/server/administration/announcements` reads and
+replaces the same object. Saving writes to the configuration layer that
+supplies the values and records a `config.updated` audit event.
+
 The Notifications page at `/server/administration/notifications` edits the
-global email switches for backup completion and failure, urgent certificate
-expiry, certificate renewal failure, security alerts, and update availability.
+global `notify.*` settings assigned to Notifications in AI.md: event email
+switches, notification-center retention, database-error and low-disk
+thresholds, and toast display settings. SMTP connection and sender settings
+remain on the Email page.
 The urgent certificate email threshold is limited to 7, 3, or 1 day before
 expiry; the 30-day and 14-day reminders stay in the notification center. The
+notification-center retention is 1–3650 days, failure and disk thresholds are
+range-checked, and operational repeat intervals must be positive Go durations.
 page uses a native form with the administrator session and CSRF token. It
-shows when SMTP is unavailable. Per-administrator notification preferences,
-delivery history, and event delivery are not yet implemented. The Bearer-token
-API at `/api/v1/server/administration/notifications` reads and updates the
-same six policy fields; SMTP credentials are not returned by this resource and
-remain on the Email page.
+shows when SMTP is unavailable. Each administrator has a personal history at
+`/server/administration/{admin_username}/notifications` and delivery
+preferences at `/server/administration/{admin_username}/notifications/preferences`.
+The history supports marking one or all notifications as read and clearing the
+personal list; security audit events remain in the audit log. Required security
+event preferences remain enabled. Logins from a new IP or device, password and
+two-factor changes, recovery-key use, and low-key warnings are recorded in the
+personal notification center. Other administrators can also receive WebUI
+notices when an administrator signs in or out. Profile-token regeneration
+notices honor the server email switch and each administrator's WebUI/email
+preferences.
+Other event producers are still being connected to these delivery settings.
+
+The Bearer-token API at `/api/v1/server/administration/notifications` reads
+and updates the same global policy fields. Personal history is available at
+`/api/v1/server/administration/{admin_username}/notifications` with optional
+`?unread=true`; `POST` to `/read-all` or `/{notification_id}/read` updates read
+state, and `DELETE` clears the personal history. Personal channel preferences
+are read and partially updated at
+`/api/v1/server/administration/{admin_username}/notifications/preferences`.
+SMTP credentials are not returned by the global policy resource and remain on
+the Email page.
 
 The page also sets the WebUI toast position and success/info and warning
 durations. The shared toast container appears in public and admin pages. Browser-side
@@ -154,37 +272,72 @@ general Help Markdown in `page.help.content` and the separate MCP project
 section in `page.help.mcp`. The values are also available through `GET` and
 `PATCH /api/v1/server/administration/pages/help`. Changes are saved to the
 configuration layer that supplies each value and applied to the running
-server. Help Markdown is escaped and rendered through the server's restricted
-Markdown renderer.
+server. Help Markdown is rendered with Goldmark and sanitized with bluemonday.
+
+## Security acknowledgments
+
+The `/server/administration/security/thanks` page manages existing public
+researcher acknowledgment entries created when a disclosed report's researcher
+opted in to credit. It supports sorting by disclosure date or severity, hiding
+or showing an entry, and editing its public display label. Saving requires the
+administrator session and CSRF token and records an audit event without storing
+researcher contact details. The `handle` form field replaces the `credit`
+label when non-empty; the current database schema stores only one display label.
+
+## Analytics tracking
+
+`/server/administration/tracking` configures a supported analytics provider and
+its site ID or self-hosted URL. Tracking scripts and the Simple Analytics
+fallback are emitted only after the visitor grants analytics consent under the
+current privacy policy. Tracking is omitted on Tor and I2P requests. The
+administrator page validates provider-specific settings, previews the generated
+provider tag, and can test a self-hosted endpoint using a public-address-only
+connection check to prevent requests to private or local networks.
 
 ## Security keypair
 
 `/server/administration/security/keypair` manages the project OpenPGP key used
 for security reports. It can generate the initial keypair, import or export
-the private key, rotate or delete the key, and republish the public key to
-configured keyservers. Sensitive actions require fresh administrator
+the private key, rotate or delete the key, and publish or retry publication
+of the public key to configured keyservers. Sensitive actions require fresh administrator
 authentication, the action-specific confirmation phrase, and a reason; the
 attempt is audited, and export is limited to once per hour per administrator.
 An imported key with a different project identity requires an explicit,
 audited override. Keyserver retry state is persisted and retried by the
 scheduler every 15 minutes.
 
+## Disclosure policy
+
+`/server/administration/security/policy` edits the public disclosure policy in
+`web.security.policy`. The Markdown is limited to 65,536 UTF-8 bytes. Saving
+records the setting name and byte count in the audit log without recording the
+policy text; Reset to default removes the override. The public policy page
+sanitizes Markdown and renders external links as text.
+
 ## Administrator API tokens
 
 `/server/administration/security/tokens` lists the signed-in administrator's
-named API tokens and provides CSRF-protected rotate and revoke actions. Create
+API tokens, including short-lived login tokens, and provides CSRF-protected
+rotate and revoke actions. Login tokens are labelled `API login (24 hour)` and
+expire automatically. Create
 or regenerate the dedicated `profile` token from
 `/server/administration/{username}/profile` after entering the current
 password. An existing active token of the same administrator can be adopted
 there without changing its value, scope, or expiry. Token values are shown
 once after creation or rotation; later views show only masked metadata. Stored
-values are SHA-256 hashes. The operator token in `secrets.yml` is separate and
+values are SHA-256 hashes. Rotating an administrator token records the
+`admin.token_regenerated` audit event and sends the configured notice when
+server and personal email preferences allow it. The operator token in
+`secrets.yml` is separate and
 is managed from the Security page with fresh authentication. Rotation
 invalidates sessions established with the old operator token while password
 sessions stay active. Supported token
 scopes are `global`, `read-write`, and `read`; expiration choices include
 never, 7 days, 1 month, 6 months, 1 year, a custom UTC date, and the configured
-default. The configured maximum expiry is enforced.
+default. The configured maximum expiry is enforced. Regenerating an existing
+profile token records the event in the administrator notification center and
+sends the configured token-regenerated email when enabled in both server and
+personal notification preferences.
 
 The Bearer-token API is rooted at
 `/api/v1/server/administration/security/tokens`:
@@ -196,6 +349,18 @@ current-password reauthentication. Create and rotate return the raw value
 once. `read` tokens cannot call write methods, `read-write` tokens cannot call
 delete methods or administrator actions, and only `global` tokens can manage
 tokens. The built-in operator token is accepted by administrator APIs.
+
+The administrator profile page also provides a CSRF-protected password change
+form. It verifies the current password, applies the configured password policy
+and history, keeps the current browser session active, revokes other sessions,
+records an audit event, and sends the password-change email when delivery is
+available.
+
+The API login route (`POST /api/v1/server/auth/login`) returns a distinct,
+24-hour Bearer token and sets no browser cookie. If the account requires
+two-factor authentication, it returns a single-use partial token first; the
+client completes that flow at `POST /api/v1/server/auth/2fa`. Passkey API
+sign-in uses the challenge and verify routes documented in [API](api.md).
 
 ## Network
 
@@ -308,6 +473,12 @@ redacted in the viewer and API. The current server emits the configured access
 log file (`access.log` by default); other types appear only when their files
 exist. Audit logs cannot be cleared. Clearing another available log
 requires typing `CLEAR` in the session- and CSRF-protected form.
+
+Successful administrator sign-ins are recorded in the audit database with the
+administrator name, source IP, user agent, authentication method, and whether
+a second factor was used. External identity-provider sign-ins leave
+`mfa_used` unknown unless a local second factor was also verified. Sign-out
+records the administrator and session duration.
 
 The Bearer-token API is rooted at
 `/api/v1/server/administration/logs`: GET the root to list files, GET

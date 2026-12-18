@@ -18,16 +18,20 @@ can connect to an operator-configured SAM bridge. It creates a persistent
 eepsite identity and serves the admin-enabled `.b32.i2p` host on a loopback
 backend. I2P is enabled by default in an application container and disabled by
 default on a host; `i2p.expose` controls whether its hostname appears in public
-discovery and health output.
+discovery and health output. The server checks provider health every 30 seconds
+and retries failed restarts with a 30/60/120-second backoff that remains capped
+at 120 seconds until the provider recovers or the server shuts down.
 
 OIDC, LDAP, and SAML provider management and login callback routes are
 available. Password/TOTP/recovery-key API login issues a distinct 24-hour
 Bearer token, and passkey assertion login is available through the server API.
 Recovery keys can be regenerated from the account security page or Bearer API
 after current-password and configured second-factor reauthentication. The
-remaining authentication lifecycle includes passkey session management and
-OIDC refresh-token/session lifecycle. Browser
-passkey enrollment is available from the administrator's account security page
+administrator authentication settings API exposes password policy, MFA and
+credential-free provider summaries. OIDC sessions retain encrypted refresh
+tokens, refresh on the configured interval, and end locally when refresh fails;
+provider removal revokes its sessions. Browser passkey enrollment is available
+from the administrator's account security page
 and requires the current password, a compatible authenticator, JavaScript, and
 acknowledgement of the one-time recovery keys. TOTP remains available without
 JavaScript. Webhooks, activated agents, federation, and native-app
@@ -53,7 +57,8 @@ and `.i2p` queries use the local I2P SAM address book. Unknown overlay names
 return NXDOMAIN; unavailable overlay resolvers return SERVFAIL. A successful
 I2P address-book lookup confirms a destination name but does not yield an IP
 address, so A and AAAA queries return NOERROR with an empty answer section
-(NODATA). DNS responses are not cached. DNS source ranges are configurable
+(NODATA). DNS name comparison folds ASCII letters only; non-ASCII label bytes
+remain distinct. DNS responses are not cached. DNS source ranges are configurable
 in `server.yml` or a drop-in with `dns.allowed_sources` and apply to UDP, TCP,
 DoT, and DoH. SOCKS access can be restricted with `socks.allowed_sources`.
 

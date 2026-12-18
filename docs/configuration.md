@@ -68,7 +68,9 @@ request host. Set it in `server.yml` or a `server.d/` drop-in; it has no
 environment override. Clearnet origins require HTTPS. HTTP is accepted only
 for loopback, private, or overlay hosts. The `url_detection.*` settings control
 trusted-proxy learning, its sample threshold and window, change logging, and
-live reload. Learned hosts are retained for 30 days and capped at 1,000 rows.
+live reload. The current validator accepts `url_detection.min_samples` from 1
+through 1000 and `url_detection.sample_window` from 1 second through 24 hours.
+Learned hosts are retained for 30 days and capped at 1,000 rows.
 
 The current implementation applies these deployment-time overrides on each
 start:
@@ -76,6 +78,7 @@ start:
 | Variable | Effect |
 | --- | --- |
 | `CONFIG_DIR`, `DATA_DIR`, `CACHE_DIR`, `LOG_DIR`, `BACKUP_DIR` | Select the corresponding directory; matching command-line flags take precedence. |
+| `DATABASE_DIR` | Selects the SQLite database directory on every start. It defaults to `{data_dir}/db` after the effective data directory is resolved and has no command-line flag or YAML key. |
 | `LISTEN`, `PORT`, `MODE`, `DEBUG` | Override listener address, listener port, runtime mode, or debug mode; explicit matching flags take precedence. |
 | `PID_FILE` | Select the PID file path unless `--pid` is supplied. |
 | `DNS_PORT`, `SOCKS_PORT`, `HTTP_PROXY_PORT` | Override the respective protocol listener port. |
@@ -112,8 +115,9 @@ operator restart, resets the retry count, and enables the recovery notification
 when the service starts healthy. When used-disk space crosses the configured
 threshold, cleanup applies the cached backup retention policy, removes log
 files older than `maintenance.cleanup.log_retention_days`, and removes
-recognized generated temporary files in the data directory older than 24
-hours. It never scans the shared operating-system temporary directory.
+regular temporary files older than 24 hours from `{cache_dir}/tmp/` only when
+their basename starts with `{internal_name}-`. It does not follow symlinks,
+leave that directory, or scan the shared operating-system temporary directory.
 
 First-run seeding currently recognizes `I2P_ENABLED` and the `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_FROM_NAME`,
@@ -178,7 +182,10 @@ process never switches its active database or migrates data after a save.
 | `db.ssl_cert` | empty | Client certificate path for mutual TLS; not used by libSQL. |
 | `db.ssl_key` | empty | Client key path for mutual TLS; not used by libSQL. |
 
-AI.md defines `DATABASE_URL` and the `DB_TYPE`, `DB_HOST`, `DB_PORT`,
+SQLite files default to `{data_dir}/db/server.db` and
+`{data_dir}/db/users.db`. `DATABASE_DIR` changes that directory on every start;
+the app creates both files there with private permissions. AI.md defines
+`DATABASE_URL` and the `DB_TYPE`, `DB_HOST`, `DB_PORT`,
 `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_TOKEN` variables as first-run
 seeds, not ongoing overrides. `DATABASE_URL` takes precedence over the
 separate `DB_*` variables. Passwords and tokens belong in `secrets.yml`; a

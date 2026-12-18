@@ -37,9 +37,11 @@ owner-only permissions. Standard and all-in-one image health checks require
 the application health command to report healthy before they become healthy.
 `make docker` and CI run `tests/image_contract.sh` after an image build. It
 checks for `bash`, `curl`, `tor`, `i2pd`, and `tini`, then waits up to 180
-seconds for Tor health. If the runner has no outbound network, it accepts
-`starting` or `unavailable`; set `REQUIRE_OVERLAY=1` when a Tor bootstrap is
-required.
+seconds for Tor health. For the standard image, it also verifies that
+`server.db` and `users.db` were created under `/data/db/sqlite` with mode
+`0600` and that the directory has mode `0700`. If the runner has no outbound
+network, it accepts `starting` or `unavailable`; set `REQUIRE_OVERLAY=1` when
+a Tor bootstrap is required.
 
 The managed Tor hidden service starts when enabled and its executable is
 available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
@@ -82,6 +84,11 @@ casanon --service restart
 casanon --service reload
 casanon --service --disable
 ```
+
+Service installation stores the effective `DATABASE_DIR` in its generated
+definition or launcher so it is present after reboot or user login. Reinstall
+the service after changing this value. The application creates and secures the
+database directory before dropping service privileges.
 
 Installation may require elevated privileges to create the service account,
 install the binary, and register a system service. `--service --uninstall`

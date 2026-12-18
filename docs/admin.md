@@ -8,8 +8,9 @@ management, and sign-out. Security pages cover policy overview, security
 settings, rate limits, API tokens, firewall status, blocked IPs, allowlists,
 and locked administrator accounts. Backup creation, listing, verification,
 download, deletion, password, and retention settings are implemented; safe
-restore lifecycle handling is not yet available. Updates and authentication
-settings still need their complete workflows.
+restore lifecycle handling is not yet available. Update operations and the
+remaining authentication lifecycle contracts are still in progress;
+authentication settings and provider management APIs are available.
 
 Every admin page shares a footer linking to server information and the project
 documentation. Its status indicator reflects the page's current health status.
@@ -22,6 +23,8 @@ that cannot use a request host. Learning requires the configured number of
 trusted-proxy observations within the sample window. Explicit `DOMAIN` entries
 are never learned, and two or more entries disable learning. Detected hosts
 update CORS and CSP state without a restart and persist in `learned_origins`.
+The current validator accepts `url_detection.min_samples` from 1 through 1000
+and `url_detection.sample_window` from 1 second through 24 hours.
 The corresponding Bearer API is
 `GET` and `PATCH /api/v1/server/{admin_path}/url/settings`; see the API
 reference for its writable fields and response shape.

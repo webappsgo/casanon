@@ -12,6 +12,9 @@ containing `url_detection.learning`, `url_detection.min_samples`,
 `url_detection.live_reload`, and `server.public_origin`. Unknown or readonly
 keys return `400`; invalid values return `422`; successful saves apply without
 a restart and record a `config.updated` audit event.
+The current validator accepts `url_detection.min_samples` from 1 through 1000
+and `url_detection.sample_window` from 1 second through 24 hours; validation
+errors identify the invalid key.
 
 | Method | Path | Response |
 |--------|------|----------|
@@ -180,6 +183,31 @@ a restart and record a `config.updated` audit event.
 | GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
 | POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
 | GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Ordinary queries use system-configured DNS servers; `.onion` queries use the managed Tor DNSPort and `.i2p` queries use the local I2P SAM address book. Unknown overlay names return NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P destinations do not synthesize A/AAAA records. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
+
+## Maintenance responses
+
+When critical storage or required-file health checks put the server in
+maintenance, mutating API requests return `503 Service Unavailable` with the
+canonical `MAINTENANCE` error envelope. Its message is localized; `details`
+contains the fixed reason code and whether self-healing is enabled. Responses
+include `X-Maintenance-Mode: true`, `X-Maintenance-Reason`, and `Retry-After`
+while retries are enabled, and disable caching. Health endpoints remain
+available with the public-safe maintenance reason, translated message, start
+time, and retry counters. Other reads remain available only while the database
+or configured cache can serve them; if neither is usable, only health routes
+and the read-only maintenance dashboard are available.
+
+```json
+{
+  "ok": false,
+  "error": "MAINTENANCE",
+  "message": "Service unavailable",
+  "details": {
+    "reason": "database_connection",
+    "self_healing": true
+  }
+}
+```
 
 The single `web.cors` policy applies to every route, including APIs. Its default
 `*` allows all origins without credentials; an origin list is additive with

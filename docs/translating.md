@@ -8,8 +8,12 @@ catalogs currently localize only selected strings, including health labels and
 security administration text; most public and admin page content, API messages,
 and CLI output remain English. The language preference form currently offers
 English only, although request language negotiation recognizes the shipped
-locales. The translation contract below describes the required complete
-coverage; the implementation does not yet satisfy it.
+locales. Every registered fixed server page is checked in all six locales for
+its negotiated `lang`, text direction, labelled controls, CSRF fields, and
+accessible card structure. Text direction comes from locale metadata, so Arabic
+pages render with right-to-left direction.
+The translation contract below describes the required complete coverage; the
+implementation does not yet satisfy it.
 
 ## Workflow
 

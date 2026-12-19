@@ -24,9 +24,10 @@ write them. The corresponding guest API routes are documented in [API](api.md).
 The consent banner uses the configured policy text, policy URL, policy
 version, button labels, banner messages, and preference controls. Operators
 can edit those values on `/server/administration/privacy`; the Bearer-token
-API is `GET` and `PATCH /api/v1/server/administration/privacy`. Most public
-pages and privacy controls remain English-only; selected security pages and
-administration controls have locale strings.
+API is `GET` and `PATCH /api/v1/server/administration/privacy`. Public fixed-page
+copy, shared shells, preference screens, and selected administration pages use
+the six embedded locales. Other server-rendered administration pages and some
+consent, account, and error text remain English.
 
 Analytics is optional and disabled until configured on
 `/server/administration/tracking`. Supported providers include Google

@@ -46,10 +46,11 @@ a Tor bootstrap is required.
 The managed Tor hidden service starts when enabled and its executable is
 available. Clearnet DNS-over-HTTPS and UDP/TCP forwarding use the host's system
 resolver; serve `/dns-query` over HTTPS through a trusted TLS-terminating
-reverse proxy. HTTPS supports configured certificates, and DNS-over-TLS uses
-port 853 when a valid certificate is available. ACME issuance and renewal,
-full RFC conformance coverage, and aggregate bandwidth accounting remain
-unfinished. DNS responses are not cached. `.onion` DNS uses the managed Tor
+reverse proxy. HTTPS supports configured certificates and Let's Encrypt
+issuance and scheduled renewal with HTTP-01, TLS-ALPN-01, or DNS-01 challenges.
+DNS-over-TLS uses port 853 when a valid certificate is available. Full RFC
+conformance coverage and aggregate bandwidth accounting remain unfinished.
+DNS responses are not cached. `.onion` DNS uses the managed Tor
 DNSPort and `.i2p` DNS uses the local SAM address book. A successful I2P
 address-book lookup confirms the destination name but supplies no IP address;
 A and AAAA queries therefore return NOERROR with an empty answer section
@@ -63,9 +64,10 @@ and `socks.allowed_sources` in `server.yml` or a drop-in; empty lists permit
 all clients. The Compose file publishes the DNS, DoT, HTTP proxy, and SOCKS
 ports on all host interfaces. That default is appropriate only when public
 gateway access is intended; otherwise restrict sources in Casanon and the
-host firewall before exposing those ports. PostgreSQL and Valkey integration
-is not yet implemented by the application, so the all-in-one image is not
-ready for production deployment.
+host firewall before exposing those ports. The all-in-one image provisions
+PostgreSQL and Valkey, and the application can use PostgreSQL through its
+database settings. Valkey-backed application integration and full remote
+database schema conformance still require verification before production use.
 
 ## Operating-system services
 

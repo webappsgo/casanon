@@ -36,6 +36,21 @@ information, runtime mode, and aggregate counters. It does not expose client
 addresses or filesystem paths. Do not add secrets or diagnostic error details
 to public responses.
 
+The supported well-known resources are `/.well-known/security.txt`, the
+generated `/.well-known/llms.txt`, and `/.well-known/pgp-key.asc` while a
+project keypair exists. `/.well-known/change-password` redirects an
+authenticated administrator to that administrator's profile page and sends an
+unauthenticated request to the password recovery path. Responses are not
+cached. Unknown well-known paths return 404.
+
+The administrator recovery form accepts exactly one username or verified email
+at `/server/auth/password/forgot` and returns a generic confirmation. Reset
+tokens are stored only as SHA-256 digests. The reset link is not cached or
+allowed to set a referrer; its GET validates without consuming it, and its
+CSRF-protected POST applies password policy/history, consumes it once, revokes
+administrator sessions, and records audit events without retaining the
+submitted identity. The API routes are listed in [API](api.md).
+
 ## Security reporting
 
 On clearnet, security reports use the configured private vulnerability
@@ -85,10 +100,11 @@ block events record only the reason and client IP in `security.log`.
 
 The security-report storage schema includes encrypted report and contact
 blobs, status and disclosure metadata, single-use daily status-token hashes,
-and researcher-credit rows. The public security policy and acknowledgment
-routes are available at `/server/security/policy` and
-`/server/security/thanks`. Report cleanup and researcher status notifications
-remain unfinished.
+and researcher-credit rows. Closed reports are removed by the scheduled
+security-cleanup task according to `security.reports.retention_days`. The
+public security policy and acknowledgment routes are available at
+`/server/security/policy` and `/server/security/thanks`. Researcher status
+notifications are not implemented yet.
 
 MCP requires a valid Bearer token on every request. Browser Origins must
 match an own origin, a configured public origin, or an explicit CORS

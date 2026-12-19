@@ -1,6 +1,8 @@
 # API
 
 The current API version is `v1`.
+The administrator path defaults to `administration`; replace that segment in
+admin routes when `server.admin_path` is configured to another value.
 
 ## URL Detection settings
 
@@ -23,24 +25,33 @@ errors identify the invalid key.
 | GET | `/api/healthz` | Unversioned health JSON alias |
 | GET | `/server/healthz` | Browser health page or negotiated text; both show public-safe maintenance fields when maintenance is active |
 | GET | `/healthz` | Optional direct alias to `/server/healthz` when `healthz.root.enabled: true` |
+| GET | `/api/v1/server/metrics`, `/api/metrics` | Default Prometheus metrics endpoint and unversioned alias; per-service Bearer token required unless unauthenticated access is explicitly enabled |
+| GET | `/api/v1/server/metrics/{service}`, `/api/metrics/{service}` | Service-specific metrics, Grafana dashboard, or Loki status endpoint; access requires the service token |
 | GET | `/api/v1` | API discovery response |
 | GET | `/api/v1/server/swagger` | OpenAPI JSON |
 | GET | `/api/swagger` | OpenAPI JSON alias |
-| GET | `/api/v1/server/graphql` | Prototype response; query validation and resolution are incomplete |
-| POST | `/api/v1/server/graphql` | Prototype response; query validation and resolution are incomplete |
-| GET | `/api/graphql` | GraphQL prototype alias |
-| POST | `/api/graphql` | GraphQL prototype alias |
+| GET | `/api/v1/server/graphql` | Read-only GraphQL prototype; currently returns health data and does not parse query selections |
+| POST | `/api/v1/server/graphql` | Read-only GraphQL prototype; currently returns health data and does not parse query selections |
+| GET | `/api/graphql` | Unversioned GraphQL alias |
+| POST | `/api/graphql` | Unversioned GraphQL alias |
 | GET | `/api/autodiscover` | Public project/API/CLI metadata; the onion address is present only when Tor is running and `tor.expose` is enabled |
 | POST | `/api/v1/server/auth/login` | Validate administrator credentials; returns a 24-hour `adm_` Bearer login token, or a single-use partial token when two-factor verification is required |
+| POST | `/api/v1/server/auth/password/forgot` | Accept exactly one `username` or `email`; always returns the same `202` response and sends a reset link only for an enabled administrator with a verified email and working SMTP |
+| POST | `/api/v1/server/auth/password/reset` | Accept `{ "token": "…", "password": "…" }`; apply password policy/history, atomically consume the single-use token, and revoke administrator sessions |
 | POST | `/api/v1/server/auth/2fa` | Complete an administrator API login with TOTP or a recovery key and return a 24-hour Bearer login token |
+| POST | `/api/v1/server/auth/recovery/use` | Complete a partial administrator login with a recovery key and return a login token |
+| GET | `/api/v1/server/auth/check` | Validate the supplied Bearer token and return its credential kind and scope |
 | POST | `/api/v1/server/auth/passkey/challenge` | Start a discoverable WebAuthn assertion for API sign-in |
 | POST | `/api/v1/server/auth/passkey/verify` | Verify a WebAuthn assertion and return a 24-hour `adm_` Bearer login token |
 | POST | `/server/auth/passkey/challenge`, `/server/auth/passkey/verify` | CSRF and same-origin protected browser passkey sign-in; success creates an administrator session cookie |
+| GET, POST | `/server/auth/password/forgot` | Request an administrator password reset with exactly one `username` or `email`; the response does not reveal whether an account matched |
+| GET, POST | `/server/auth/password/reset/{token}` | Validate the emailed one-time link without consuming it on GET; the CSRF-protected POST changes the password and consumes the token |
 | GET | `/api/v1/server/help` | Public Help page content as Markdown and registered Help pages |
 | GET | `/api/v1/server/help/mcp` | MCP connection details, resolved endpoint URLs, read-scoped tools, and the project section |
 | POST | `/api/v1/server/mcp`, `/api/mcp`, `/mcp` | MCP Streamable HTTP endpoint; Bearer token required |
 | GET | `/.well-known/llms.txt`, `/llms.txt` | Generated AI discovery document from public and authenticated API routes |
 | GET | `/.well-known/security.txt` | RFC 9116 security contacts, disclosure policy URL, and yearly expiry |
+| GET | `/.well-known/change-password` | Redirects an authenticated administrator to their profile and other visitors to the password recovery path; response is `no-store` |
 | GET | `/api/v1/server/contact` | Public report-form metadata, field constraints, captcha instructions, a single-use form token, offered types, security URL, and abuse address only |
 | POST | `/api/v1/server/contact` | Submit the report in two calls: the first returns a signed review and delivers nothing; the confirmed second call delivers a standard report or stores an encrypted security report |
 | GET | `/api/v1/server/security` | Public coordinated-disclosure contacts and generated reporting URLs; Tor and I2P responses omit clearnet contacts, and I2P omits all email contacts |
@@ -69,9 +80,9 @@ errors identify the invalid key.
 | POST | `/api/v1/server/preferences` | Partial guest preference update using JSON or form fields; no ambient authentication or CSRF required |
 | GET | `/api/v1/server/administration/network` | Read listener and trusted-proxy settings, plus Tor and I2P status; administrator Bearer token required |
 | GET, PATCH | `/api/v1/server/administration/security/auth` | Read or update password policy and MFA settings, with credential-free OIDC, LDAP, and SAML provider summaries; administrator Bearer token required |
-| GET, POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers` | List or create named external identity providers; credentials are accepted in write bodies and never returned |
-| GET, PATCH, DELETE | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}` | Read, update, or remove one external identity provider; administrator Bearer token required |
-| POST | `/api/v1/server/administration/security/auth/{oidc,ldap,saml}/providers/{provider}/test` | Test provider connectivity and configuration without exposing provider credentials |
+| GET, POST | `/api/v1/server/administration/security/auth/{family}/providers` | List or create named OIDC, LDAP, or SAML identity providers; credentials are accepted in write bodies and never returned |
+| GET, PATCH, DELETE | `/api/v1/server/administration/security/auth/{family}/providers/{provider}` | Read, update, or remove one OIDC, LDAP, or SAML identity provider; administrator Bearer token required |
+| POST | `/api/v1/server/administration/security/auth/{family}/providers/{provider}/test` | Test provider connectivity and configuration without exposing provider credentials |
 | GET | `/api/v1/server/administration/security/auth/saml/providers/{provider}/metadata` | Download the provider's SP metadata XML |
 | POST | `/api/v1/server/administration/security/auth/saml/providers/{provider}/certificate` | Generate a new SAML SP certificate or upload a PEM certificate and key |
 | GET | `/api/v1/server/administration/admins/count` | Read the aggregate administrator count; no administrator listing is available |
@@ -81,6 +92,14 @@ errors identify the invalid key.
 | POST | `/api/v1/server/administration/admins/{username}/disable` | Disable a known administrator, revoke sessions and tokens, and record the reason |
 | POST | `/api/v1/server/administration/admins/{username}/enable` | Enable a known administrator and record the reason |
 | DELETE | `/api/v1/server/administration/admins/{username}` | Delete a known non-primary administrator |
+| GET | `/api/v1/server/administration/backup` | List available backups; administrator Bearer token required |
+| POST | `/api/v1/server/administration/backup` | Create a backup; returns `201` with its record |
+| GET | `/api/v1/server/administration/backup/{id}` | Read backup metadata |
+| DELETE | `/api/v1/server/administration/backup/{id}` | Delete a backup unless it is a base required by another backup |
+| GET | `/api/v1/server/administration/backup/{id}/download` | Download a backup; response is marked `no-store` |
+| POST | `/api/v1/server/administration/backup/test` | Verify a backup archive and return the verification result |
+| POST | `/api/v1/server/administration/backup/restore` | Accept a validated restore request with `202`; the maintenance, writer-stop, database-reopen, and in-place restart controller remains incomplete |
+| GET, PATCH | `/api/v1/server/administration/backup/settings` | Read or update backup schedule, retention, and encryption settings |
 | GET | `/api/v1/server/auth/invite/server/{token}` | Validate an administrator invitation without consuming it |
 | POST | `/api/v1/server/auth/invite/server/{token}` | Atomically consume an administrator invitation and create the account |
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
@@ -95,6 +114,16 @@ errors identify the invalid key.
 | GET, PATCH | `/api/v1/server/administration/{admin_username}/notifications/preferences` | Read or partially update per-administrator WebUI and email event preferences; required security events stay enabled |
 | GET | `/api/v1/server/administration/security/settings` | Read the security policy, request budgets, browser headers, account lockout, and IP-block settings |
 | PATCH | `/api/v1/server/administration/security/settings` | Partially update security settings; unknown keys return `400`, invalid values return `422` |
+| GET | `/api/v1/server/administration/{username}/profile/security` | Read the signed-in administrator's TOTP, recovery-key, and passkey status |
+| POST | `/api/v1/server/administration/{username}/profile/security/totp/setup` | Start TOTP enrollment after current-password verification |
+| POST | `/api/v1/server/administration/{username}/profile/security/totp/verify` | Verify a TOTP enrollment code and return recovery keys once |
+| POST | `/api/v1/server/administration/{username}/profile/security/recovery-keys/ack` | Acknowledge saving the one-time recovery keys and activate TOTP |
+| POST | `/api/v1/server/administration/{username}/profile/security/totp/disable` | Disable TOTP after password and exactly one second-factor proof |
+| POST | `/api/v1/server/administration/{username}/profile/security/totp/recovery-keys` | Replace recovery keys after password and required second-factor proof |
+| POST | `/api/v1/server/administration/{username}/profile/security/reauthenticate/passkey/challenge` | Start a short-lived passkey reauthentication challenge |
+| POST | `/api/v1/server/administration/{username}/profile/security/passkey/setup` | Start passkey enrollment after current-password verification |
+| POST | `/api/v1/server/administration/{username}/profile/security/passkey/register` | Verify a passkey registration and return recovery keys once |
+| PATCH, DELETE | `/api/v1/server/administration/{username}/profile/security/passkey/{id}` | Rename or revoke one of the signed-in administrator's passkeys |
 | GET | `/api/v1/server/administration/security/policy` | Read the effective disclosure policy Markdown and whether it uses the default |
 | PUT | `/api/v1/server/administration/security/policy` | Replace disclosure policy Markdown; content is limited to 65,536 UTF-8 bytes |
 | DELETE | `/api/v1/server/administration/security/policy` | Remove the disclosure policy override and restore the built-in default |
@@ -120,9 +149,22 @@ errors identify the invalid key.
 | POST | `/api/v1/server/administration/restart` | Require `{"confirm":"RESTART"}` and request a server restart |
 | GET | `/api/v1/server/administration/settings` | Read editable process settings with their configuration file sources; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/settings` | Partially update process settings; unknown keys return `400`, invalid values `422`, and environment/flag overrides `409` |
+| PUT | `/api/v1/server/administration/settings/database` | Save the configured database settings |
+| POST | `/api/v1/server/administration/settings/database/test` | Test the configured database connection |
+| GET, PATCH | `/api/v1/server/administration/url/settings` | Read or update URL detection settings and the configured public origin |
+| GET, PATCH | `/api/v1/server/administration/notifications` | Read or update global notification settings |
+| GET, PATCH | `/api/v1/server/administration/pages/help` | Read or update general Help content and its separate MCP project section |
+| GET, PATCH | `/api/v1/server/administration/pages/contact` | Read or update public contact-form settings |
+| GET, PATCH, DELETE | `/api/v1/server/administration/pages/{page}` | Read, update, or reset editable About, Privacy, or Terms content |
+| POST | `/api/v1/server/administration/pages/{page}/preview` | Preview supported operator-authored page content |
+| GET, PATCH | `/api/v1/server/administration/footer` | Read or update the optional footer content |
 | GET | `/api/v1/server/administration/branding` | Read branding and SEO settings; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/branding` | Partially update branding and SEO settings; unknown keys return `400`, invalid values `422`, and image data over 256 KiB decoded returns `413` |
 | GET | `/api/v1/server/administration/network/tor` | Read managed Tor hidden-service status; administrator Bearer token required |
+| GET, PATCH | `/api/v1/server/administration/network/i2p` | Read I2P provider status and settings, or update settings; updates report `restart_required` |
+| POST | `/api/v1/server/administration/network/i2p/validate` | Validate I2P settings without saving them |
+| POST | `/api/v1/server/administration/network/i2p/restart` | Request an I2P provider restart; accepted requests return `202` |
+| POST | `/api/v1/server/administration/network/i2p/regenerate` | Request I2P address regeneration after `confirm: REGENERATE`; accepted requests return `202` |
 | GET | `/api/v1/server/administration/network/geoip` | Read country policy and installed GeoIP database metadata; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/network/geoip` | Update country policy, unknown/Tor behavior, content restrictions, and presets |
 | POST | `/api/v1/server/administration/network/geoip/update` | Queue a GeoIP database update; returns `202` when accepted |
@@ -305,8 +347,9 @@ configuration file that supplies it, or returns `503` when that file cannot be
 updated. `server.mode` is saved for the next start and reports
 `restart_required: true`; the running process keeps its current mode.
 Listener address/port and daemonize/PID changes also require a restart. The `--maintenance mode` command applies
-its saved value at the next start. The current listener supports one web port;
-dual HTTP/HTTPS ports are not implemented.
+its saved value at the next start. `server.port` accepts a single port or an
+HTTP/HTTPS pair such as `80,443`; the HTTP listener redirects to HTTPS, with
+the documented loopback, overlay, and ACME HTTP-01 exceptions.
 
 The SSL settings resource is available at
 `/api/v1/server/administration/ssl` to an administrator Bearer token. GET
@@ -315,7 +358,11 @@ and expiry, and no private key or DNS credential values. PATCH accepts a
 partial nested `settings.ssl` object; unknown and secret fields are rejected.
 Changing `ssl.enabled` reports `restart_required`. HTTPS uses a configured or
 discovered certificate when enabled, and DNS-over-TLS uses port 853 when one is
-available. ACME issuance and renewal are not implemented yet.
+available. Let's Encrypt supports HTTP-01, TLS-ALPN-01, and DNS-01 issuance and
+scheduled renewal. DNS provider credentials are submitted separately, encrypted
+at rest, masked in responses, and never returned by this settings resource.
+The AI.md-required `POST /api/v1/server/administration/ssl/renew` operation is
+not yet implemented; managed certificates renew through the scheduler.
 
 The MCP endpoint accepts JSON-RPC 2.0 over HTTP `POST` and requires a valid
 administrator Bearer token. It supports `ping`, `tools/list`, and `tools/call`;
@@ -357,9 +404,10 @@ and custom verification meta tags in `seo.verification`.
 The browser documentation pages are `/server/docs/swagger` and
 `/server/docs/graphql`. Public pages are `/server/about`, `/server/privacy`,
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
-available. DNS cache and full RFC conformance coverage,
-and several authentication,
-administrator, and configuration APIs from AI.md remain unimplemented.
+available. DNS responses are not cached, and full RFC conformance coverage
+remains in progress. Some AI.md-required endpoint workflows are incomplete,
+including the backup restore controller and portions of authentication,
+administrator, and configuration behavior.
 Metrics exposition and Grafana/Loki status endpoints are available at
 `/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
 Bearer tokens are generated in `secrets.yml`. The Metrics administration

@@ -43,6 +43,8 @@ I2P is used for eepsite hosting and local address-book DNS lookups.
 - A shared aggregate bandwidth cap with configurable accounting periods;
   aggregate accounting is required by the product but is not implemented yet.
 - A public web interface with an authenticated administration area.
+- Administrator password recovery by verified email, with single-use reset
+  links and maintenance setup retained for operator recovery.
 
 Aggregate bandwidth accounting remains unfinished, so the gateway is not
 ready for production public operation. The UDP/TCP listener defaults to
@@ -67,10 +69,11 @@ and caches are stored under the project-scoped temporary directory described
 by the Makefile.
 
 The repository includes standard, development, and all-in-one Docker image
-definitions under `docker/`. The DNS, HTTP proxy, and SOCKS listeners are
-implemented; aggregate bandwidth enforcement and PostgreSQL/Valkey application
-integration remain incomplete. See [installation](docs/installation.md) for
-the deployment status and listener exposure defaults.
+definitions under `docker/`. The DNS, HTTP proxy, and SOCKS listeners and the
+SQLite, libSQL, PostgreSQL, MySQL/MariaDB, and Microsoft SQL Server storage
+adapters are implemented. Aggregate bandwidth enforcement and Valkey-backed
+application integration remain incomplete. See [installation](docs/installation.md)
+for deployment status and listener exposure defaults.
 
 ### Docker Compose
 

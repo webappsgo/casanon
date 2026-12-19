@@ -9,10 +9,11 @@ provide `--server` or configure `server.primary` and run a command explicitly.
 The `health` command prints a table, JSON, or plain-text response. Before a
 command, the client validates the selected server through `/api/autodiscover`,
 checks the Casanon identity, and uses the API version advertised by that
-server. A major-version mismatch is reported on stderr. The client tries the
-configured primary, cluster nodes, and verified official-site candidates in
-order and persists discovered cluster nodes. The health endpoint is public;
-protected operations use a Bearer token.
+server. A major-version mismatch is reported on stderr. The client tries
+configured server candidates in order and persists discovered cluster nodes.
+The health endpoint is public; protected operations use a Bearer token. This
+build has no official-site URL configured, so it does not add an official-site
+candidate.
 
 The `--admin` interface currently supports Server Admin blocklist reads and
 updates: `list`, `stats`, `check IP`, and `update [SOURCE]`. It requires an
@@ -85,10 +86,10 @@ sets the request timeout from 1 second through 10 minutes;
 `off`; a non-empty `NO_COLOR` always disables ANSI, and redirected output is
 never colored.
 
-For requests, the client tries the configured primary and then verified
-cluster/official-site candidates after a connection failure or server-side
-5xx response. It does not fail over for authentication or other 4xx
-responses. Successful health responses refresh `server.cluster` from
+For requests, the client tries the configured primary and then configured
+cluster candidates after a connection failure or server-side 5xx response. It
+does not fail over for authentication or other 4xx responses. Successful
+health responses refresh `server.cluster` from
 `cluster.nodes` without changing `server.primary`. The config file is
 atomically replaced with mode `0600` when discovered nodes are saved.
 

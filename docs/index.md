@@ -75,9 +75,10 @@ Privacy, Terms, and Help pages describe the product and current web behavior.
 The managed Tor hidden service starts when `tor.enabled` is true and a Tor
 binary is available. Clearnet DNS-over-HTTPS uses the host's configured DNS
 servers; UDP/TCP listeners use port 53 by default, and DoT uses port 853 when a
-valid certificate is available. HTTPS can use a configured certificate; ACME
-issuance and renewal remain unfinished. If TLS terminates at a trusted reverse
-proxy, serve `/dns-query` through that proxy. Ordinary DNS queries use the
+valid certificate is available. HTTPS can use a configured certificate or
+Let's Encrypt with HTTP-01, TLS-ALPN-01, or DNS-01 challenges and scheduled
+renewal. If TLS terminates at a trusted reverse proxy, serve `/dns-query`
+through that proxy. Ordinary DNS queries use the
 operating system's configured DNS servers, with no separate application
 upstream setting. `.onion` lookups use the managed Tor DNSPort and `.i2p`
 lookups use the local I2P SAM address book. Unknown overlay names return
@@ -91,3 +92,7 @@ I2P does not provide outbound proxying.
 The Privacy page displays operator-configured retention, sharing, sale, and
 third-party service statements. Review [Privacy and consent](privacy-consent.md)
 for the controls available and the limits of those statements.
+
+## License
+
+Casanon is distributed under the [MIT License](https://github.com/webappsgo/casanon/blob/main/LICENSE.md).

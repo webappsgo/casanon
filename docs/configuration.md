@@ -150,12 +150,13 @@ status.
 
 ### Database settings
 
-AI.md defines the following database settings. The current application runtime
-uses SQLite only; selecting a remote driver or setting remote connection
-details does not add remote-driver support. The administration page saves
-database settings for the next start, and connection tests for unavailable
-drivers fail explicitly. Database settings are restart-required: the running
-process never switches its active database or migrates data after a save.
+AI.md defines the following database settings. The application supports SQLite,
+libSQL, PostgreSQL, MySQL/MariaDB, and Microsoft SQL Server. The administration
+page saves settings for the next start and can test a configured remote
+connection. Database settings are restart-required: saving them does not switch
+the active database in a running process. On restart, an empty remote database
+is initialized from the local SQLite databases when those files exist; the
+source files are retained.
 
 | YAML key | Default | Purpose |
 |----------|---------|---------|
@@ -168,10 +169,10 @@ process never switches its active database or migrates data after a save.
 | `db.username` | `{project_name}` | Database user. |
 | `db.password` | empty | Write-only database password, stored in `secrets.yml`. |
 | `db.sslmode` | empty | `disable`, `prefer`, `require`, `verify-ca`, or `verify-full`; empty uses TLS only when requested by the connection string. |
-| `db.cache.path` | `{data_dir}/db/cache.db` | Local SQLite mirror beside a remote primary database. |
-| `db.cache.sync_interval` | `30s` | Interval for pulling changes into the mirror. |
-| `db.cache.max_age` | `1h` | Age after which reads go to the reachable remote database. |
-| `db.replicas` | empty list | Optional downstream replicas with `name`, `driver`, `url`, and `read_only`. |
+| `db.cache.path` | `{data_dir}/db/cache.db` | Path reserved for the local SQLite mirror beside a remote primary database. |
+| `db.cache.sync_interval` | `30s` | Configured interval for pulling changes into the mirror. |
+| `db.cache.max_age` | `1h` | Configured age after which reads go to the reachable remote database. |
+| `db.replicas` | empty list | Optional downstream replicas with `name`, `driver`, `url`, `read_only`, and optional `sync`; omitted `sync` inherits `db.sync.enabled`, while `false` denotes a manual copy. |
 | `db.sync.enabled` | `true` | Enable synchronization between databases. |
 | `db.sync.interval` | `5s` | Database synchronization check interval. |
 | `db.pool.max_open` | `25` | Maximum open connections. |
@@ -181,6 +182,10 @@ process never switches its active database or migrates data after a save.
 | `db.ssl_ca` | empty | Private CA path; not used by libSQL. |
 | `db.ssl_cert` | empty | Client certificate path for mutual TLS; not used by libSQL. |
 | `db.ssl_key` | empty | Client key path for mutual TLS; not used by libSQL. |
+
+The `db.cache.*`, `db.sync.*`, and `db.replicas` values are recognized settings,
+but the local mirror, offline-write journal/replay, reconciliation, and
+downstream replication runtime are not implemented yet.
 
 SQLite files default to `{data_dir}/db/server.db` and
 `{data_dir}/db/users.db`. `DATABASE_DIR` changes that directory on every start;
@@ -192,13 +197,11 @@ separate `DB_*` variables. Passwords and tokens belong in `secrets.yml`; a
 credential-bearing URL is also secret and must not be placed in `server.yml`,
 a drop-in, a command argument, or a log. Empty or omitted password and token
 inputs leave stored credentials unchanged; an explicit API `null` clears the
-credential. The current loader does not implement the full database environment
-seeding or remote database contract.
-
-The implementation currently writes database settings to `server.yml` even
-when a drop-in supplies the existing value. This does not satisfy AI.md's
-source-file writeback rule; keep database settings in the base file until that
-behavior is corrected.
+credential. Database environment variables are first-run seeds. The libSQL URL
+token is normalized into `secrets.yml`; an already configured `db.token` takes
+precedence. Secret values are never returned by the settings API or logged.
+Settings updates retain the source layer for non-secret values, while secrets
+are written to the secret store.
 
 All `db.*` settings below are restart-required under AI.md; the active database
 is never switched by a settings save. Their types are shown by the value shape
@@ -402,25 +405,27 @@ also applies its saved value at the next start. Proxy settings are managed on
 the Network page and API; saves take effect immediately and are resolved again
 from the merged config layers, so an empty or invalid drop-in continues to fall
 back to the lower layer.
-The current listener supports one web port only; dual HTTP/HTTPS ports remain
-unfinished. With `ssl.enabled: true`, the web listener uses TLS. The runtime
-loads a valid `ssl.cert`/`ssl.key` pair first, then searches the system
-Let's Encrypt directory and the configured Let's Encrypt and local certificate
-directories in the AI.md order. Certificate names must match the first `DOMAIN`
-host when set, otherwise `server.fqdn`, and
-the certificate must be current. DNS-over-TLS uses port 853 and the same
-certificate when lookup succeeds; without one, the web server stays HTTP when
-`ssl.enabled` is false and DoT is unavailable.
+`server.port` accepts one port or a comma-separated HTTP/HTTPS pair, such as
+`80,443`. With a pair, cleartext HTTP redirects to HTTPS except for loopback,
+`.onion`, `.i2p`, and ACME HTTP-01 challenge requests. A single port uses TLS
+when `ssl.enabled: true`; port 443 is treated as HTTPS. The runtime loads a
+valid `ssl.cert`/`ssl.key` pair first, then searches the system Let's Encrypt
+directory and the configured Let's Encrypt and local certificate directories
+in the AI.md order. Certificate names must match the first `DOMAIN` host when
+set, otherwise `server.fqdn`, and the certificate must be current.
+DNS-over-TLS uses port 853 and the same certificate when lookup succeeds;
+without one, DoT is unavailable.
 
 The SSL/TLS page and its authenticated API persist `ssl.enabled` and the
 `ssl.letsencrypt.enabled`, `email`, `staging`, `challenge`, `dns_provider`,
 and `domains` settings to the supplying configuration layer. Defaults are
 disabled HTTPS, disabled Let's Encrypt, `http-01`, and an empty domain list.
 The runtime applies `ssl.enabled`, `ssl.cert`, `ssl.key`, and
-`ssl.min_version`. Let's Encrypt settings are loaded for display and
-persistence, but issuance and renewal are not implemented yet. DNS credentials
-are not part of this general settings resource; the dedicated encrypted
-credential workflow is still unfinished.
+`ssl.min_version`. Let's Encrypt issuance and scheduled renewal support
+HTTP-01, TLS-ALPN-01, and lego DNS-01 providers. DNS credentials use the
+dedicated encrypted credential workflow and are excluded from the general
+settings resource. The SSL page and API mask stored values and clear the
+DNS validation timestamp when the provider or credentials change.
 
 The built-in scheduler runs in the server process and writes its task state to
 `server.db`. Its activity is written to `scheduler.log` under the configured
@@ -518,7 +523,7 @@ effect immediately after a successful save.
 | `ssl.cert` | `""` | Optional manual PEM certificate path; relative paths are under `config.dir/ssl`. |
 | `ssl.key` | `""` | Optional separate PEM private-key path; relative paths are under `config.dir/ssl`. Empty uses a key embedded in `ssl.cert`. |
 | `ssl.min_version` | `TLS1.2` | Minimum TLS version (`TLS1.2` or `TLS1.3`). |
-| `ssl.letsencrypt.enabled` | `false` | Request and renew certificates through Let's Encrypt; issuance is not implemented yet. |
+| `ssl.letsencrypt.enabled` | `false` | Request and renew certificates through Let's Encrypt. The server supports HTTP-01, TLS-ALPN-01, and DNS-01 challenges; DNS provider credentials are encrypted in `secrets.yml`. Configure `ssl.letsencrypt.email`, `ssl.letsencrypt.challenge`, `ssl.letsencrypt.dns_provider`, and `ssl.letsencrypt.domains` as needed. |
 
 `DNS_PORT`, `HTTP_PROXY_PORT`, and `SOCKS_PORT` override the respective listener
 ports on every start. Address, enabled state, port, and source-range changes

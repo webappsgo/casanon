@@ -34,10 +34,10 @@ reference for its writable fields and response shape.
 
 The Database page at `/server/administration/database` edits the database
 connection used after the next server restart. It supports SQLite, libSQL,
-PostgreSQL, MySQL, and Microsoft SQL Server settings. The page can validate
-settings and submit a connection test; this build currently has only the SQLite
-storage driver, so remote database tests report that the selected driver is
-unavailable. Saving configuration does not switch or migrate the live database.
+PostgreSQL, MySQL/MariaDB, and Microsoft SQL Server. The page validates settings
+and can test remote connections. Saving configuration does not switch the live
+database; on restart an empty remote database is initialized from existing
+local SQLite databases, which remain available as a source copy.
 
 Passwords and libSQL tokens are write-only and stored in `secrets.yml`; leave
 a secret field empty to retain its current value. Credential-bearing connection
@@ -171,8 +171,10 @@ value. Listener address/port, mode, and daemonize/PID changes require a restart;
 stores the documented HTTPS and Let's Encrypt settings and shows the active
 certificate source and expiry. Certificate paths and private keys remain
 file-managed. HTTPS uses the configured or discovered certificate when
-enabled, and DNS-over-TLS uses port 853 when one is available. The server does
-not issue or renew certificates yet. The Email page at
+enabled, and DNS-over-TLS uses port 853 when one is available. The server
+issues and automatically renews Let's Encrypt certificates using HTTP-01,
+TLS-ALPN-01, or DNS-01. Forced renewal and certificate-expiry reminders are
+not yet available. The Email page at
 `/server/administration/email` shows SMTP availability, manages relay and
 sender settings, keeps the password in `secrets.yml`, and sends a test message
 to an explicitly entered address or the signed-in administrator's notification
@@ -288,8 +290,10 @@ leave those clearnet-only values unchanged.
 The `/server/administration/web/well-known` page lists the currently served
 well-known resources, identifies whether `security.txt` comes from its
 generated response or the clearnet operator file, and previews the exact
-rendered body for `security.txt` and `llms.txt`. Tor requests always use the
-generated security.txt variant. Unknown `/.well-known/*`
+rendered body for `security.txt` and `llms.txt`. It also reports the dynamic
+`/.well-known/change-password` redirect and a PGP public-key entry while a
+project keypair exists. Tor requests always use the generated security.txt
+variant. Unknown `/.well-known/*`
 resources are not listed and return 404. The authenticated well-known metadata
 and per-entry preview APIs expose the same list and rendered bodies.
 
@@ -391,6 +395,17 @@ form. It verifies the current password, applies the configured password policy
 and history, keeps the current browser session active, revokes other sessions,
 records an audit event, and sends the password-change email when delivery is
 available.
+
+Administrators with a verified email can request a one-time reset link at
+`/server/auth/password/forgot`. The form accepts exactly one username or email
+and returns the same confirmation for matching and non-matching accounts. The
+link expires after `user.password_reset_ttl` (one hour by default); opening it
+does not consume it. A CSRF-protected password submission applies the current
+password policy and history, consumes the token once, revokes administrator
+sessions, and records the request and completion audit events without storing
+the submitted identity. The API mirrors are documented in [API](api.md).
+Maintenance setup remains available for operator recovery when email delivery
+is unavailable.
 
 The API login route (`POST /api/v1/server/auth/login`) returns a distinct,
 24-hour Bearer token and sets no browser cookie. If the account requires

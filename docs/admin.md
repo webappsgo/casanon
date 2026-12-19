@@ -12,8 +12,9 @@ restore lifecycle handling is not yet available. Update operations and the
 remaining authentication lifecycle contracts are still in progress;
 authentication settings and provider management APIs are available.
 
-Every admin page shares a footer linking to server information and the project
-documentation. Its status indicator reflects the page's current health status.
+Every admin page shares a footer linking to server information. Its status
+indicator reflects the page's current health status. The footer omits a hosted
+documentation link because no documentation host is currently available.
 
 ## URL Detection
 

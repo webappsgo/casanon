@@ -23,7 +23,10 @@ resource groups are not implemented yet.
 two-factor challenge when requested, then saves the returned `adm_` or `usr_`
 token atomically in the selected client config. `logout` removes the local
 token. The server issues a distinct 24-hour `adm_` login token after successful
-password/TOTP/recovery-key login; this client saves and uses that token.
+password/TOTP/recovery-key login; this client saves and uses that token as
+`auth.token`. It is distinct from the administrator's named `profile` token
+and expires after 24 hours. Casanon is a SERVER project, so API/HYBRID
+`own_` owner tokens do not apply.
 Passkey assertion login is available through the server API but is not yet
 available through this client. Passkey enrollment and reauthentication are also
 not available through this client.
@@ -41,14 +44,22 @@ directory must already exist and is treated as read-only.
 Credentials can be supplied with `--token`, `--token-file`,
 `CASANON_TOKEN`, `TOKEN`, `auth.token`, or `auth.token_file`; a `token` file in
 the configuration directory is the final fallback. Relative token-file paths
-are resolved from the configuration file's directory. On Unix, the client
+from `auth.token_file` are resolved from the default client configuration
+directory, even when a profile or external configuration file is selected.
+The standalone `token` fallback is also read from that default directory.
+Relative `--token-file` paths are resolved from the selected configuration
+file's directory. A validated `--token` is saved to `auth.token` only when
+that setting is empty or its cached token is rejected; an existing valid
+cached token is preserved. Token-file and environment credentials are never
+saved. On Unix, the client
 refuses configuration or token files accessible to group or other users. The
 client creates its per-user config, data, cache, and log directories on
-startup. Rejected credentials cached in the default config directory are
-removed before the client exits with status 77. The setup wizard verifies the
-server discovery response and an optional token before saving them. The token
-is entered through a hidden prompt; configuration files are written with
-owner-only permissions.
+startup. On Windows, configuration and token files are refused if their DACL
+grants access beyond the current user, SYSTEM, and BUILTIN Administrators.
+Rejected cached credentials are removed before the client exits with status
+77. The setup wizard verifies the server discovery response
+and an optional token before saving them. The token is entered through a
+hidden prompt; configuration files are written with owner-only permissions.
 
 ## Usage
 
@@ -57,8 +68,8 @@ casanon-cli help
 casanon-cli --server http://127.0.0.1:64580 health
 casanon-cli --server http://127.0.0.1:64580 --format json health
 casanon-cli --server http://127.0.0.1:64580 --format plain health
-casanon-cli --server https://example.test --token adm_xxx --admin server blocklist list
-casanon-cli --server https://example.test --token adm_xxx --admin server blocklist check 192.0.2.1
+casanon-cli --server https://example.test --token "$CASANON_TOKEN" --admin server blocklist list
+casanon-cli --server https://example.test --token "$CASANON_TOKEN" --admin server blocklist check 192.0.2.1
 ```
 
 Both `casanon-cli help` and `casanon-cli --help` print the same command and

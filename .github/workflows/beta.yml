@@ -1,0 +1,178 @@
+name: Beta Release
+
+on:
+  push:
+    tags:
+      - '*-beta'
+  workflow_dispatch: {}
+
+concurrency:
+  group: beta-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_NAME: casanon
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+          - goos: windows
+            goarch: amd64
+            ext: .exe
+          - goos: windows
+            goarch: arm64
+            ext: .exe
+          - goos: freebsd
+            goarch: amd64
+          - goos: freebsd
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set build information
+        env:
+          OFFICIAL_SITE_SECRET: ${{ secrets.OFFICIAL_SITE }}
+        run: |
+          {
+          tag=${GITHUB_REF_NAME}
+          if [[ ! "$tag" =~ ^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$ ]]; then
+            echo "::error::Beta tag '$tag' must be YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta with an optional v/V prefix."
+            exit 1
+          fi
+          base=${tag%-beta}
+          version=${base#[vV]}-beta
+          echo "VERSION=$version"
+          echo "COMMIT_ID=$(git rev-parse --short=7 HEAD)"
+          build_epoch=$(date -u +%s)
+          echo "BUILD_EPOCH=$build_epoch"
+          SITE="$(bash .github/scripts/official-site.sh "$OFFICIAL_SITE_SECRET")"
+          echo "OFFICIAL_SITE=$SITE"
+          } >> "$GITHUB_ENV"
+      - name: Build server
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          MATRIX_GOOS: ${{ matrix.goos }}
+          MATRIX_GOARCH: ${{ matrix.goarch }}
+          MATRIX_EXT: ${{ matrix.ext }}
+          CGO_ENABLED: "0"
+          GOFLAGS: -buildvcs=false
+        run: |
+          ldflags="-s -w -X main.Version=${VERSION} -X main.CommitID=${COMMIT_ID} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
+          go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "${PROJECT_NAME}-${MATRIX_GOOS}-${MATRIX_GOARCH}${MATRIX_EXT}" ./src
+      - name: Build CLI
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          MATRIX_GOOS: ${{ matrix.goos }}
+          MATRIX_GOARCH: ${{ matrix.goarch }}
+          MATRIX_EXT: ${{ matrix.ext }}
+          CGO_ENABLED: "0"
+          GOFLAGS: -buildvcs=false
+        run: |
+          ldflags="-s -w -X main.Version=${VERSION} -X main.CommitID=${COMMIT_ID} -X main.BuildEpoch=${BUILD_EPOCH} -X main.OfficialSite=${OFFICIAL_SITE}"
+          go build -buildvcs=false -trimpath -ldflags "$ldflags" -o "${PROJECT_NAME}-cli-${MATRIX_GOOS}-${MATRIX_GOARCH}${MATRIX_EXT}" ./src/client
+      - name: Validate dependencies
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: govulncheck ./...
+      - name: Generate SBOM
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: cyclonedx-gomod mod -json -output casanon-sbom.cdx.json
+      - name: Upload server artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: casanon-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: casanon-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: casanon-cli-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: casanon-cli-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }}
+      - name: Upload SBOM
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: casanon-sbom
+          path: casanon-sbom.cdx.json
+
+  release:
+    needs: build
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Validate release tag
+        run: |
+          ref='${{ github.ref }}'
+          if [[ "$ref" != refs/tags/*-beta ]]; then
+            echo "::error::Beta release requires an existing *-beta tag; received '$ref'."
+            exit 1
+          fi
+          tag=${ref#refs/tags/}
+          if [[ ! "$tag" =~ ^([0-9]{14}|[vV]?[0-9]+\.[0-9]+\.[0-9]+)-beta$ ]]; then
+            echo "::error::Beta tag '$tag' must be YYYYMMDDHHMMSS-beta or MAJOR.MINOR.PATCH-beta with an optional v/V prefix."
+            exit 1
+          fi
+          if [[ "$(git rev-parse "refs/tags/$tag^{commit}")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::Release tag '$tag' does not point to the checked-out commit."
+            exit 1
+          fi
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: binaries
+          merge-multiple: true
+      - name: Assemble release assets
+        run: |
+          base=${GITHUB_REF_NAME%-beta}
+          version=${base#[vV]}-beta
+          printf '%s\n' "$version" > binaries/version.txt
+          tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
+            --exclude='.forgejo' --exclude='binaries' --exclude='releases' \
+            --exclude='*.tar.gz' -czf "binaries/casanon-${version}-source.tar.gz" .
+          cd binaries
+          mapfile -t files < <(find . -maxdepth 1 -type f ! -name 'sha256.txt' ! -name 'sha512.txt' -printf '%f\n' | sort)
+          sha256sum "${files[@]}" > sha256.txt
+          sha512sum "${files[@]}" > sha512.txt
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: binaries/casanon-*
+      - name: Generate release notes
+        run: |
+          git fetch --quiet --tags --unshallow 2>/dev/null || git fetch --quiet --tags
+          previous=$(git describe --tags --abbrev=0 --match '*-beta' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          range=${previous:+$previous..}${GITHUB_REF_NAME}
+          breaking=$(git log --no-merges --format='- %s (%h)' --grep='BREAKING CHANGE' "$range")
+          { printf '%s\n' '## Breaking changes'; printf '%s\n' "${breaking:-None.}"; printf '\n'; } > release-notes.md
+      - name: Publish GitHub release
+        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: binaries/*
+          body_path: release-notes.md
+          generate_release_notes: true
+          name: Beta ${{ github.ref_name }}
+          prerelease: true
+          make_latest: false

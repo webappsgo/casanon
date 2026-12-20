@@ -1,5 +1,4 @@
 # gitignore created on 09/20/25 at 00:27
-# Disable reminder in prompt
 ignoredirmessage
 
 # OS generated files
@@ -99,5 +98,40 @@ $RECYCLE.BIN/
 # ignore work in progress files
 **/*.rewrite.sh
 **/*.refactor.sh
+
+# ignore dotenv and runtime files
+.env
+app.env
+default.env
+*.log
+*.tmp
+*.temp
+
+# ignore local Docker Compose data
+docker-compose.override.yml
+volumes/
+docker/volumes/
+
+# ignore personal Codex and Claude configuration
+AGENTS.override.md
+.codex/config.toml
+.codex/backups/
+.codex/cache/
+.codex/file-history/
+.codex/history.jsonl
+.codex/.credentials.json
+.codex/projects/
+.codex/statsFile
+.codex/*.lock
+.claude/settings.local.json
+.claude/backups/
+.claude/cache/
+.claude/file-history/
+.claude/history.jsonl
+.claude/.credentials.json
+.claude/projects/
+.claude/statsFile
+.claude/*.lock
+CLAUDE.local.md
 
 

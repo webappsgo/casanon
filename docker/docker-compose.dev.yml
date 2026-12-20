@@ -1,0 +1,44 @@
+name: casanon
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casanon:
+    image: ghcr.io/webappsgo/casanon:devel
+    container_name: casanon-app
+    hostname: casanon
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      DEBUG: true
+      MODE: development
+      PORT: 80
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ./volumes/config:/config:z
+      - ./volumes/data:/data:z
+    ports:
+      - "${DEV_HTTP_PORT:-64580}:80"
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "853:853/tcp"
+      - "3128:3128/tcp"
+      - "9050:9050/tcp"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casanon", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - casanon
+
+networks:
+  casanon:
+    name: casanon
+    external: false

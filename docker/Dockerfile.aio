@@ -1,0 +1,56 @@
+# All-in-one image with the application, PostgreSQL, Valkey, Tor, and I2P.
+# hadolint ignore=DL3007
+FROM casjaysdev/go:latest AS builder
+
+# hadolint ignore=DL3018
+RUN apk add --no-cache git
+
+WORKDIR /app
+COPY go.mod go.sum ./
+RUN go mod download
+COPY src/ ./src/
+
+ARG VERSION=devel
+ARG COMMIT_ID=unknown
+ARG BUILD_DATE=unknown
+ARG BUILD_EPOCH=0
+ARG OFFICIAL_SITE=
+ARG TARGETARCH
+RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build -buildvcs=false \
+    -ldflags="-s -w -X 'main.Version=${VERSION}' -X 'main.CommitID=${COMMIT_ID}' -X 'main.BuildEpoch=${BUILD_EPOCH}' -X 'main.OfficialSite=${OFFICIAL_SITE}'" \
+    -o /app/casanon ./src
+
+# hadolint ignore=DL3007
+FROM debian:latest
+
+# Package set and PostgreSQL path follow the AI.md AIO image contract.
+# hadolint ignore=DL3008,DL4006,SC2012
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash ca-certificates curl i2pd openssl postgresql postgresql-contrib \
+    supervisor tini tor tzdata valkey \
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s "$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)" /usr/local/lib/postgresql-bin \
+    && mkdir -p /data/db/postgres /data/db/valkey /data/log/postgres /data/log/valkey \
+        /data/casanon /data/log/casanon /data/backups/casanon \
+        /config/casanon /run/postgresql /run/valkey \
+    && chown -R postgres:postgres /data/db/postgres /data/log/postgres /run/postgresql
+
+COPY docker/rootfs/ /
+COPY docker/rootfs-aio/ /
+COPY --from=builder /app/casanon /usr/local/bin/casanon
+RUN chmod 0755 /usr/local/bin/casanon /usr/local/bin/entrypoint.sh
+
+ENV PORT=80 \
+    DEBUG=false \
+    TZ=America/New_York \
+    DATABASE_DIR=/data/db/sqlite \
+    PGDATA=/data/db/postgres \
+    DB_NAME=casanon \
+    DB_USER=casanon \
+    CACHE_URL=unix:///run/valkey/valkey.sock
+
+EXPOSE 80
+STOPSIGNAL SIGRTMIN+3
+HEALTHCHECK --start-period=10m --interval=5m --timeout=15s --retries=3 \
+    CMD ["/usr/local/bin/casanon", "--status"]
+ENTRYPOINT ["tini", "-p", "SIGTERM", "--", "/usr/local/bin/entrypoint.sh"]

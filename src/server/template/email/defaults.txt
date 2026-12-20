@@ -1,0 +1,482 @@
+@@ user_welcome
+Subject: Welcome to {app_name}
+---
+This email was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Hello {recipient_username},
+
+Welcome to {app_name}. Your account is ready to use.
+
+Sign in at:
+{login_url}
+
+Manage your profile at:
+{profile_url}
+
+If you did not expect this message, contact {admin_email}.
+
+{app_name}
+{app_url}
+@@ user_activation
+Subject: Activate your {app_name} account
+---
+This email was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Hello {recipient_username},
+
+An administrator created an account for you. To choose a password and activate it, open this one-use link before it expires ({expires}):
+{activation_link}
+
+Until activation, you cannot sign in. If you did not expect this message, ignore it; no change happens unless the link is used.
+
+Contact {admin_email} with questions.
+
+{app_name}
+{app_url}
+@@ admin_welcome
+Subject: Welcome to {app_name} - Admin Setup Complete
+---
+This email was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Your {app_name} instance is configured. Administrator: {admin_username}.
+
+Open the admin panel:
+{admin_url}
+
+Review server settings, enable TLS, schedule backups, and enable multi-factor authentication. Keep your credentials secure.
+
+{app_name}
+{app_url}
+@@ password_reset
+Subject: Password Reset Request - {app_name}
+---
+This password reset was requested for: {recipient_email}
+From: {app_name} ({fqdn})
+
+Open this one-use password reset link within {expires}:
+{reset_link}
+
+Requesting address: {ip}
+
+If you did not request a password reset, ignore this message. Your password will not change unless the link is used.
+
+{app_name}
+{app_url}
+@@ password_reset_admin
+Subject: Password Reset Requested by an Administrator - {app_name}
+---
+This email was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+An administrator of {app_name} started a password reset. Open this one-use link within {expires}:
+{reset_link}
+
+The administrator never sees this link or your new password. If you did not expect this message, ignore it to keep your current password.
+
+{app_name}
+{app_url}
+@@ email_verify
+Subject: Verify Your Email - {app_name}
+---
+This verification was requested for: {recipient_email}
+From: {app_name} ({fqdn})
+
+Verify this email address within {expires}:
+{verify_link}
+
+If you did not request verification, ignore this message.
+
+{app_name}
+{app_url}
+@@ username_reminder
+Subject: Your Username - {app_name}
+---
+This reminder was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Your username is {recipient_username}.
+
+Sign in at:
+{login_url}
+
+If you did not request this reminder, you can ignore this message.
+
+{app_name}
+{app_url}
+@@ login_alert
+Subject: New Login Detected - {app_name}
+---
+This security alert was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+A new login was detected for your account.
+Time: {time}
+Address: {ip}
+Location: {location}
+Device: {device}
+
+Review your account at:
+{app_url}
+
+If this was not you, contact {admin_email}.
+
+{app_name}
+@@ security_alert
+Subject: Security Alert - {app_name}
+---
+This security alert was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Event: {event}
+Address: {ip}
+Details: {details}
+
+Review your account at:
+{app_url}
+
+If you did not cause this event, contact {admin_email}.
+
+{app_name}
+@@ mfa_reminder
+Subject: Secure Your Account - {app_name}
+---
+This reminder was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Enable multi-factor authentication to add another layer of protection.
+
+Set it up:
+{setup_link}
+
+To stop future reminders:
+{dismiss_link}
+
+These links expire {expires}.
+
+{app_name}
+{app_url}
+@@ 2fa_enabled
+Subject: Two-Factor Authentication Enabled - {app_name}
+---
+This confirmation was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Two-factor authentication ({method}) was enabled for your account from {ip}.
+
+Review your account at:
+{app_url}
+
+If you did not make this change, contact {admin_email}.
+
+{app_name}
+@@ 2fa_disabled
+Subject: Two-Factor Authentication Disabled - {app_name}
+---
+This warning was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Two-factor authentication was disabled using {method} from {ip}.
+
+Review your account at:
+{app_url}
+
+If you did not make this change, contact {admin_email}.
+
+{app_name}
+@@ recovery_key_used
+Subject: Recovery Key Used - {app_name}
+---
+This security notice was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+A recovery key was used from {ip}. Unused recovery keys remaining: {keys_remaining}. The key itself is never included in this email.
+
+Review account security at:
+{app_url}
+
+If you did not use a recovery key, contact {admin_email}.
+
+{app_name}
+@@ recovery_keys_low
+Subject: Recovery Keys Running Low - {app_name}
+---
+This reminder was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+You have {keys_remaining} unused recovery keys. Generate a replacement set:
+{security_link}
+
+Keep recovery keys private. If you did not expect this message, contact {admin_email}.
+
+{app_name}
+{app_url}
+@@ password_changed
+Subject: Your Password Was Changed - {app_name}
+---
+This security confirmation was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Your password was changed using {method} from {ip}.
+
+Review your account at:
+{app_url}
+
+If you did not make this change, contact {admin_email} immediately.
+
+{app_name}
+@@ token_regenerated
+Subject: API Token Regenerated - {app_name}
+---
+This security notice was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+An API token was regenerated from {ip}. Manage your tokens at:
+{security_link}
+
+If you did not make this change, contact {admin_email}.
+
+{app_name}
+{app_url}
+@@ backup_complete
+Subject: Backup Complete - {app_name}
+---
+The server backup completed successfully.
+
+File: {filename}
+Size: {size}
+Time: {timestamp}
+
+{app_name}
+{app_url}
+@@ backup_failed
+Subject: Backup Failed - {app_name}
+---
+The server backup failed.
+
+Error: {error}
+Time: {timestamp}
+
+Review the backup task and server logs.
+
+{app_name}
+{app_url}
+@@ ssl_expiring
+Subject: SSL Certificate Expiring - {app_name}
+---
+The certificate for {fqdn} expires in {expires_in} days, on {expiry_date}.
+
+Review certificate configuration in the server administration area.
+
+{app_name}
+{app_url}
+@@ ssl_renewed
+Subject: SSL Certificate Renewed - {app_name}
+---
+The certificate for {fqdn} was renewed successfully.
+It is valid until {valid_until}.
+
+{app_name}
+{app_url}
+@@ ssl_renewal_failed
+Subject: SSL Renewal Failed - {app_name}
+---
+Certificate renewal failed for {fqdn}.
+Current certificate expires in {expires_in} days ({expiry_date}).
+Reason: {error}
+Next retry: {next_retry}
+
+Review certificate configuration.
+
+{app_name}
+{app_url}
+@@ scheduler_error
+Subject: Scheduled Task Failed - {app_name}
+---
+Scheduled task {task_name} failed.
+
+Error: {error}
+Next run: {next_run}
+
+Review scheduler history and server logs.
+
+{app_name}
+{app_url}
+@@ disk_low
+Subject: Disk Space Low - {app_name}
+---
+Disk usage reached {used_percent}% (threshold {threshold_percent}%).
+Filesystem path: {path}
+Free space: {free}
+
+Review storage usage and backups.
+
+{app_name}
+{app_url}
+@@ database_error
+Subject: Database Connection Problem - {app_name}
+---
+The database connection has failed since {since}.
+
+Details: {error}
+
+The error text excludes credentials. Review database availability and server health.
+
+{app_name}
+{app_url}
+@@ database_recovered
+Subject: Database Recovered - {app_name}
+---
+The remote database outage that began at {since} has recovered.
+Degraded duration: {duration}
+Local writes replayed: {replayed}
+Conflicting writes kept from the remote database: {conflicts}
+
+{app_name}
+{app_url}
+@@ startup
+Subject: {app_name} Started - {app_name}
+---
+{app_name} started on {hostname}.
+Version: {version}
+Mode: {mode}
+Time: {timestamp}
+
+{app_name}
+{app_url}
+@@ shutdown
+Subject: {app_name} Stopped - {app_name}
+---
+{app_name} stopped on {hostname}.
+Reason: {reason}
+Version: {version}
+Time: {timestamp}
+
+{app_name}
+{app_url}
+@@ update_available
+Subject: Update Available - {app_name}
+---
+An eligible update is available.
+Current version: {current_version}
+New version: {new_version}
+Channel: {channel}
+
+Review updates in the administration area.
+
+{app_name}
+{app_url}
+@@ update_installed
+Subject: Update Installed - {app_name}
+---
+The update completed successfully.
+Previous version: {previous_version}
+Installed version: {new_version}
+
+{app_name}
+{app_url}
+@@ update_failed
+Subject: Update Failed - {app_name}
+---
+The update to {version} failed during {stage}.
+Reason: {reason}
+The previous binary is still running.
+
+{app_name}
+{app_url}
+@@ update_staged
+Subject: Update Staged - {app_name}
+---
+Version {version} is staged; a restart is required to apply it.
+The running version is {current_version}.
+
+{app_name}
+{app_url}
+@@ breach_notification
+Subject: Important Security Notice - {app_name}
+---
+This notice was sent to: {recipient_email}
+From: {app_name} ({fqdn})
+
+Security incident {breach_id} was discovered on {breach_date}.
+Type: {breach_type}
+Potentially affected data: {affected_data}
+
+Summary:
+{breach_summary}
+
+Actions recorded:
+{actions_taken}
+
+Recommended actions:
+{recommended_actions}
+
+{regulatory_notice}
+Notification deadline: {notification_deadline}
+For questions, contact {contact_email} or {dpo_contact}.
+
+{app_name}
+{app_url}
+@@ breach_admin_alert
+Subject: [{severity}] Security Breach Detected - {app_name}
+---
+Security incident {breach_id} detected ({detection_method}; trigger {trigger}).
+Type: {breach_type}
+Source address: {source_ip}
+Affected scope: {affected_scope}
+Estimated users affected: {affected_users}
+Affected data: {affected_data}
+
+Summary:
+{breach_summary}
+
+Automated actions:
+{auto_actions}
+
+Compliance requirements:
+{compliance_requirements}
+User-notification deadline: {notify_deadline}
+
+{app_name}
+{app_url}
+@@ maintenance_entered
+Subject: Maintenance Started - {app_name}
+---
+{app_name} entered maintenance mode at {since}.
+Reason code: {reason}
+
+The health endpoint provides current service guidance.
+
+{app_name}
+{app_url}
+@@ self_healing_exhausted
+Subject: Operator Action Needed - {app_name}
+---
+Automatic recovery exhausted its configured attempts at {since}.
+Reason code: {reason}
+Attempts made: {attempts}
+
+An operator restart is needed to recover service.
+
+{app_name}
+{app_url}
+@@ maintenance_recovered
+Subject: Maintenance Recovered - {app_name}
+---
+{app_name} left maintenance mode at {recovered_at}.
+Recovery cause: {cause}
+Current health status: {status}
+
+{app_name}
+{app_url}
+@@ test
+Subject: Test Email - {app_name}
+---
+This is a test message from {app_name}.
+Server: {fqdn}
+Time: {timestamp}
+
+{app_name}
+{app_url}

@@ -1,0 +1,12 @@
+* @webappsgo
+.github/ @webappsgo
+docker/ @webappsgo
+Makefile @webappsgo
+Jenkinsfile @webappsgo
+.gitlab-ci.yml @webappsgo
+src/auth/ @webappsgo
+src/config/ @webappsgo
+src/storage/ @webappsgo
+src/server/passkeys.go @webappsgo
+src/server/pgp_lifecycle.go @webappsgo
+src/update/ @webappsgo

@@ -1,0 +1,59 @@
+name: ${TEST_RUN_NAME:?set by the test script}
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casanon:
+    image: ghcr.io/webappsgo/casanon:devel
+    container_name: ${TEST_RUN_NAME:?}-app
+    hostname: casanon
+    restart: "no"
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      DEBUG: true
+      MODE: development
+      PORT: 80
+      TZ: ${TZ:-America/New_York}
+      CACHE_URL: valkey://casanon-cache:6379
+    volumes:
+      - ./volumes/config:/config
+      - ./volumes/data:/data
+    ports:
+      - "172.17.0.1:${TEST_HOST_PORT:?set by the test script}:80"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casanon", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    depends_on:
+      casanon-cache:
+        condition: service_healthy
+    networks:
+      - casanon
+
+  casanon-cache:
+    image: valkey/valkey:alpine
+    container_name: ${TEST_RUN_NAME:?}-cache
+    restart: "no"
+    logging: *default-logging
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - casanon
+
+networks:
+  casanon:
+    driver: bridge
+    name: ${TEST_RUN_NAME:?set by the test script}

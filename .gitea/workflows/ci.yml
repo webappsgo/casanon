@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.claude/**'
+  schedule:
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ gitea.workflow }}-${{ gitea.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    if: gitea.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: go vet ./...
+      - run: staticcheck ./...
+
+  test:
+    if: gitea.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run tests with coverage
+        env:
+          PROJECT_ORG: webappsgo
+          INTERNAL_NAME: casanon
+        run: |
+          run_root="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME/runs"
+          mkdir -p "$run_root"
+          covdir=$(mktemp -d "$run_root/$INTERNAL_NAME-XXXXXX")
+          trap 'rm -r -- "$covdir"' EXIT
+          mkdir -p "$covdir/data"
+          TMPDIR="$covdir" go test -cover ./... -args -test.gocoverdir="$covdir/data"
+          go tool covdata textfmt -i="$covdir/data" -o="$covdir/coverage.out"
+          coverage=$(go tool cover -func="$covdir/coverage.out" | awk '/^total:/ {gsub("%", "", $3); print int($3)}')
+          if [ "$coverage" -lt 60 ]; then
+            echo "::error::coverage $coverage% is below the required 60%"
+            exit 1
+          fi
+
+  build:
+    if: gitea.event_name != 'schedule'
+    needs: [lint, test]
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    env:
+      CGO_ENABLED: "0"
+      GOFLAGS: -buildvcs=false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: go build -buildvcs=false ./...
+
+  docs:
+    if: gitea.event_name != 'schedule'
+    runs-on: ubuntu-26.04
+    container:
+      image: python:3.14-slim@sha256:03d49e06b761277805c529646a538515c22d7b1e2240fc62b704b0e027a2ae2e
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build documentation
+        run: |
+          python -m pip install --requirement docs/requirements.txt
+          mkdocs build --strict
+
+  workflow-policy:
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: bash .github/scripts/workflow-policy.sh
+
+  vuln-scan:
+    runs-on: ubuntu-26.04
+    container:
+      image: casjaysdev/go:latest
+      options: "--user 0:0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: govulncheck ./...
+
+  secret-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Pick the scan scope
+        id: scope
+        run: |
+          zero=0000000000000000000000000000000000000000
+          {
+          if [ "${{ gitea.event_name }}" = pull_request ]; then
+            printf 'base=%s\n' "${{ gitea.event.pull_request.base.sha }}"
+            printf 'head=%s\n' "${{ gitea.event.pull_request.head.sha }}"
+            printf 'results=verified,unknown\n'
+          elif [ "${{ gitea.event_name }}" = push ] && [ "${{ gitea.event.before }}" != "$zero" ]; then
+            printf 'base=%s\n' "${{ gitea.event.before }}"
+            printf 'head=%s\n' "${{ gitea.event.after }}"
+            printf 'results=verified,unknown\n'
+          else
+            printf 'results=verified\n'
+          fi
+          } >> "$GITEA_OUTPUT"
+      - uses: trufflesecurity/trufflehog@b2b0a92070f206ab7b5a1105d82a7f2f48d92341 # v3.99.0
+        with:
+          base: ${{ steps.scope.outputs.base }}
+          head: ${{ steps.scope.outputs.head }}
+          extra_args: --results=${{ steps.scope.outputs.results }} --exclude-paths=.github/trufflehog-exclude.txt
+
+  image-scan:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build image for scanning
+        run: docker build -t local/casanon:ci -f docker/Dockerfile .
+      - name: Scan image
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:be1190afcb28352bfddc4ddeb71470835d16462af68d310f9f4bca710961a41e image --exit-code 1 --severity CRITICAL,HIGH local/casanon:ci

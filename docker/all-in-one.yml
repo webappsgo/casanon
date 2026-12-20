@@ -1,0 +1,40 @@
+# nginx proxy address - http://172.17.0.1:64580
+# casanon - All-in-one gateway image
+
+name: casanon
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casanon:
+    image: ghcr.io/webappsgo/casanon:latest-aio
+    container_name: casanon-app
+    hostname: casanon
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      PORT: 80
+      TZ: ${TZ:-America/New_York}
+    volumes:
+      - ./volumes/config:/config:z
+      - ./volumes/data:/data:z
+    ports:
+      - "172.17.0.1:${HTTP_PORT:-64580}:80"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casanon", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - casanon
+
+networks:
+  casanon:
+    name: casanon
+    external: false

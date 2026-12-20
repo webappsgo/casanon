@@ -1,0 +1,67 @@
+# nginx proxy address - http://172.17.0.1:64580
+# casanon - Tor, I2P, DNS, HTTP proxy, and SOCKS gateway
+
+name: casanon
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "1"
+
+services:
+  casanon:
+    image: ghcr.io/webappsgo/casanon:latest
+    container_name: casanon-app
+    hostname: casanon
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    environment:
+      PORT: 80
+      DNS_PORT: ${DNS_PORT:-53}
+      TZ: ${TZ:-America/New_York}
+      CACHE_URL: valkey://casanon-cache:6379
+    volumes:
+      - ./volumes/config:/config:z
+      - ./volumes/data:/data:z
+    ports:
+      - "172.17.0.1:${HTTP_PORT:-64580}:80"
+      - "${DNS_PORT:-53}:${DNS_PORT:-53}/tcp"
+      - "${DNS_PORT:-53}:${DNS_PORT:-53}/udp"
+      - "853:853/tcp"
+      - "3128:3128/tcp"
+      - "9050:9050/tcp"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/casanon", "--status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    depends_on:
+      casanon-cache:
+        condition: service_healthy
+    networks:
+      - casanon
+
+  casanon-cache:
+    image: valkey/valkey:alpine
+    container_name: casanon-cache
+    restart: always
+    pull_policy: always
+    logging: *default-logging
+    volumes:
+      - ./volumes/data/db/valkey:/data:z
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli ping || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - casanon
+
+networks:
+  casanon:
+    name: casanon
+    external: false

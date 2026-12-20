@@ -1,0 +1,349 @@
+//go:build e2e
+
+package e2e
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/runtime"
+	"github.com/chromedp/chromedp"
+)
+
+var (
+	pageTitlePattern = regexp.MustCompile(`(?is)<title[^>]*>(.*?)</title>`)
+	linkPattern      = regexp.MustCompile(`(?is)<a\b[^>]*\bhref=["']([^"']+)["'][^>]*>`)
+	metaPattern      = regexp.MustCompile(`(?is)<meta\b[^>]*>`)
+	textTagPattern   = regexp.MustCompile(`(?s)<[^>]+>`)
+)
+
+// TestSiteSSRContract checks real application responses before any browser
+// code runs, then crawls same-origin links and checks each destination status.
+func TestSiteSSRContract(t *testing.T) {
+	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	root := e2eBaseURL + "/"
+	response, err := client.Get(root)
+	if err != nil {
+		t.Fatalf("GET homepage: %v", err)
+	}
+	body, readErr := io.ReadAll(response.Body)
+	if closeErr := response.Body.Close(); closeErr != nil {
+		t.Errorf("close homepage response: %v", closeErr)
+	}
+	if readErr != nil {
+		t.Fatalf("read homepage: %v", readErr)
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("homepage status = %d, want 200", response.StatusCode)
+	}
+	assertSSRDocument(t, response, string(body), "Gateway access", "Gateway services", "DNS resolution", "HTTP proxy", "SOCKS5")
+
+	// Crawling is intentionally bounded and follows GET links only. The server
+	// must make every public navigation target usable without external services.
+	queue := []string{"/"}
+	visited := make(map[string]bool)
+	for len(queue) > 0 && len(visited) < 100 {
+		path := queue[0]
+		queue = queue[1:]
+		parsed, parseErr := url.Parse(path)
+		if parseErr != nil || parsed.IsAbs() || parsed.Host != "" || !strings.HasPrefix(parsed.Path, "/") || visited[parsed.Path] {
+			continue
+		}
+		visited[parsed.Path] = true
+		resp, getErr := client.Get(e2eBaseURL + parsed.RequestURI())
+		if getErr != nil {
+			t.Errorf("GET internal link %q: %v", parsed.RequestURI(), getErr)
+			continue
+		}
+		page, bodyErr := io.ReadAll(resp.Body)
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Errorf("close internal link response %q: %v", parsed.RequestURI(), closeErr)
+		}
+		if bodyErr != nil {
+			t.Errorf("read %q: %v", parsed.RequestURI(), bodyErr)
+			continue
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 400 {
+			t.Errorf("internal link %q returned %d", parsed.RequestURI(), resp.StatusCode)
+			continue
+		}
+		if resp.StatusCode == http.StatusOK && strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/html") {
+			assertSSRDocument(t, resp, string(page), "", "")
+			for _, match := range linkPattern.FindAllStringSubmatch(string(page), -1) {
+				ref, linkErr := url.Parse(strings.TrimSpace(match[1]))
+				if linkErr != nil || ref.IsAbs() || ref.Host != "" || ref.Path == "" || strings.HasPrefix(ref.Path, "#") {
+					continue
+				}
+				if ref.Path == "/dns-query" || ref.Path == "/server/healthz" || strings.HasPrefix(ref.Path, "/api/") {
+					continue
+				}
+				target := parsed.ResolveReference(ref)
+				if target.Path == "" {
+					target.Path = "/"
+				}
+				if target.Path[0] == '/' && !visited[target.Path] {
+					queue = append(queue, target.RequestURI())
+				}
+			}
+		}
+	}
+	if len(visited) == 100 {
+		t.Errorf("internal-link crawl reached safety limit; likely unbounded route or query expansion")
+	}
+	for _, path := range []string{"/server/about", "/server/contact", "/server/security/policy", "/server/privacy", "/server/terms", "/server/help", "/server/auth/login"} {
+		resp, getErr := client.Get(e2eBaseURL + path)
+		if getErr != nil {
+			t.Errorf("GET required page %q: %v", path, getErr)
+			continue
+		}
+		page, _ := io.ReadAll(resp.Body)
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Errorf("close required page response %q: %v", path, closeErr)
+		}
+		if resp.StatusCode != http.StatusOK {
+			t.Errorf("required page %q returned %d, want 200", path, resp.StatusCode)
+			continue
+		}
+		assertSSRDocument(t, resp, string(page), "", "")
+	}
+
+	unknown, err := client.Get(e2eBaseURL + "/__e2e/site-contract-not-found")
+	if err != nil {
+		t.Fatalf("GET unknown route: %v", err)
+	}
+	errorBody, _ := io.ReadAll(unknown.Body)
+	if closeErr := unknown.Body.Close(); closeErr != nil {
+		t.Errorf("close unknown-route response: %v", closeErr)
+	}
+	if unknown.StatusCode != http.StatusNotFound || !strings.Contains(strings.ToLower(string(errorBody)), "not found") {
+		t.Errorf("unknown route returned %d with body %q; want rendered 404", unknown.StatusCode, string(errorBody))
+	}
+}
+
+func assertSSRDocument(t *testing.T, response *http.Response, body string, required ...string) {
+	t.Helper()
+	if !strings.Contains(strings.ToLower(response.Header.Get("Content-Type")), "text/html") {
+		t.Errorf("%s content type = %q, want HTML", response.Request.URL.Path, response.Header.Get("Content-Type"))
+	}
+	if !regexp.MustCompile(`(?is)<html\b[^>]*\blang=["'][a-zA-Z-]+["']`).MatchString(body) {
+		t.Errorf("%s has no valid html lang attribute", response.Request.URL.Path)
+	}
+	if !pageTitlePattern.MatchString(body) || strings.TrimSpace(pageTitlePattern.FindStringSubmatch(body)[1]) == "" {
+		t.Errorf("%s has no non-empty title", response.Request.URL.Path)
+	}
+	if !regexp.MustCompile(`(?is)<meta\b[^>]*\bcharset=["']?utf-8`).MatchString(body) || !strings.Contains(strings.ToLower(body), "name=\"viewport\"") {
+		t.Errorf("%s is missing UTF-8 charset or viewport metadata", response.Request.URL.Path)
+	}
+	if !strings.Contains(body, `<main`) || strings.Contains(strings.ToLower(body), `id="app"`) {
+		t.Errorf("%s is not a complete server-rendered page", response.Request.URL.Path)
+	}
+	plain := strings.TrimSpace(textTagPattern.ReplaceAllString(body, " "))
+	if len(plain) < 80 || strings.Contains(strings.ToLower(plain), "loading...") {
+		t.Errorf("%s has insufficient initial page content", response.Request.URL.Path)
+	}
+	for _, content := range required {
+		if content != "" && !strings.Contains(body, content) {
+			plain := strings.TrimSpace(textTagPattern.ReplaceAllString(body, " "))
+			if len(plain) > 400 {
+				plain = plain[:400]
+			}
+			t.Errorf("%s SSR is missing expected content %q; rendered text begins %q", response.Request.URL.Path, content, plain)
+		}
+	}
+}
+
+// TestSiteNoJavaScriptProgressiveEnhancement verifies that the native login
+// form and navigable server content remain present with script execution off.
+func TestSiteNoJavaScriptProgressiveEnhancement(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		network.SetExtraHTTPHeaders(network.Headers{"Origin": e2eBaseURL}),
+		chromedp.ActionFunc(func(ctx context.Context) error { return emulation.SetScriptExecutionDisabled(true).Do(ctx) }),
+		chromedp.Navigate(e2eBaseURL+"/server/auth/login"),
+	); err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Title  string `json:"title"`
+		Lang   string `json:"lang"`
+		Main   string `json:"main"`
+		Form   bool   `json:"form"`
+		Token  bool   `json:"token"`
+		Method string `json:"method"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`(() => {
+		const form = document.querySelector('form[action="/server/auth/login"]');
+		return {title: document.title, lang: document.documentElement.lang,
+		  main: document.querySelector('main')?.innerText || '', form: !!form,
+		  token: !!form?.querySelector('input[name="csrf_token"]'), method: form?.method || ''};
+	})()`, &result)); err != nil {
+		t.Fatal(err)
+	}
+	if result.Title == "" || result.Lang == "" || !strings.Contains(strings.ToLower(result.Main), "sign in") || !result.Form || !result.Token || strings.ToLower(result.Method) != "post" {
+		t.Fatalf("login page is not usable without JavaScript: %+v", result)
+	}
+	loginCtx, cancelLogin := context.WithTimeout(ctx, 10*time.Second)
+	defer cancelLogin()
+	loginErr := chromedp.Run(loginCtx,
+		chromedp.SendKeys(`#login-username`, "e2e-steward"),
+		chromedp.SendKeys(`#login-password`, e2ePassword+"\n"),
+		chromedp.WaitVisible(".admin-header"),
+	)
+	if loginErr != nil {
+		var state struct {
+			URL  string `json:"url"`
+			Text string `json:"text"`
+		}
+		_ = chromedp.Run(ctx, chromedp.Evaluate(`({url: location.href, text: document.body.innerText})`, &state))
+		t.Fatalf("valid administrator login without JavaScript: %v; browser remained at %q with page text %q", loginErr, state.URL, state.Text)
+	}
+	var adminName string
+	if err := chromedp.Run(ctx, chromedp.TextContent(".admin-identity", &adminName)); err != nil {
+		t.Fatalf("read signed-in administrator: %v", err)
+	}
+	if strings.TrimSpace(adminName) != "e2e-steward" {
+		t.Fatalf("signed-in administrator = %q, want e2e-steward", adminName)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.SendKeys(".admin-logout button[type=submit]", "\n"),
+		chromedp.WaitVisible(`form[action="/server/auth/login"]`),
+		chromedp.Navigate(e2eBaseURL+"/server/administration"),
+	); err != nil {
+		t.Fatalf("logout and protected-route redirect without JavaScript: %v", err)
+	}
+	var redirectedURL string
+	if err := chromedp.Run(ctx, chromedp.Location(&redirectedURL)); err != nil {
+		t.Fatalf("read post-logout URL: %v", err)
+	}
+	if !strings.HasSuffix(redirectedURL, "/server/auth/login") {
+		t.Fatalf("protected route after logout landed at %q, want the login page", redirectedURL)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.SendKeys(`#login-username`, "e2e-steward"),
+		chromedp.SendKeys(`#login-password`, "invalid-e2e-password\n"),
+		chromedp.WaitVisible(`[role="alert"]`),
+	); err != nil {
+		t.Fatalf("invalid administrator login without JavaScript: %v", err)
+	}
+	var loginError string
+	if err := chromedp.Run(ctx, chromedp.TextContent(`[role="alert"]`, &loginError)); err != nil {
+		t.Fatalf("read invalid-login response: %v", err)
+	}
+	if !strings.Contains(loginError, "Invalid credentials.") {
+		t.Errorf("invalid-login response reveals unexpected information: %q", loginError)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/auth/login"),
+		chromedp.SendKeys(`#login-username`, "e2e-missing-user"),
+		chromedp.SendKeys(`#login-password`, "invalid-e2e-password\n"),
+		chromedp.WaitVisible(`[role="alert"]`),
+	); err != nil {
+		t.Fatalf("unknown administrator login without JavaScript: %v", err)
+	}
+	var unknownUserError string
+	if err := chromedp.Run(ctx, chromedp.TextContent(`[role="alert"]`, &unknownUserError)); err != nil {
+		t.Fatalf("read unknown-user response: %v", err)
+	}
+	if unknownUserError != loginError {
+		t.Errorf("unknown-user error differs from invalid-password error: %q versus %q", unknownUserError, loginError)
+	}
+}
+
+// TestSiteFullBrowserContract covers mobile layout, theme rendering, and
+// browser console/network failures on real application pages.
+func TestSiteFullBrowserContract(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	var failures []string
+	chromedp.ListenTarget(ctx, func(event any) {
+		switch e := event.(type) {
+		case *runtime.EventExceptionThrown:
+			failures = append(failures, "javascript exception: "+e.ExceptionDetails.Text)
+		case *runtime.EventConsoleAPICalled:
+			if e.Type == runtime.APITypeError || e.Type == runtime.APITypeWarning {
+				failures = append(failures, "console "+string(e.Type))
+			}
+		case *network.EventLoadingFailed:
+			failures = append(failures, fmt.Sprintf("network request %q failed: %s", e.RequestID, e.ErrorText))
+		case *network.EventResponseReceived:
+			if e.Response.Status >= 400 {
+				failures = append(failures, fmt.Sprintf("network response %q returned %d", e.Response.URL, e.Response.Status))
+			}
+		}
+	})
+	if err := chromedp.Run(ctx, network.Enable(), chromedp.EmulateViewport(375, 812), chromedp.Navigate(e2eBaseURL+"/")); err != nil {
+		t.Fatal(err)
+	}
+	var layout struct {
+		Width       int64  `json:"width"`
+		Viewport    int64  `json:"viewport"`
+		Theme       string `json:"theme"`
+		NavVisible  bool   `json:"navVisible"`
+		NavOverflow bool   `json:"navOverflow"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`(() => {
+		const nav = document.querySelector('nav');
+		return {width: document.documentElement.scrollWidth, viewport: innerWidth,
+		 theme: getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim(),
+		 navVisible: !!nav && nav.getBoundingClientRect().width > 0,
+		 navOverflow: !!nav && nav.scrollWidth > nav.clientWidth};
+	})()`, &layout)); err != nil {
+		t.Fatal(err)
+	}
+	if layout.Width > layout.Viewport || !layout.NavVisible || layout.NavOverflow {
+		t.Errorf("mobile layout is not usable at 375x812: %+v", layout)
+	}
+	themes := make(map[string]struct {
+		class      string
+		background string
+	})
+	for _, theme := range []string{"dark", "light", "auto"} {
+		var state struct {
+			Class      string `json:"class"`
+			Background string `json:"background"`
+		}
+		if err := chromedp.Run(ctx,
+			network.SetCookie("cookie_consent", "%7B%22essential%22%3Atrue%2C%22preferences%22%3Atrue%2C%22policy_version%22%3A%221%22%7D").WithURL(e2eBaseURL),
+			network.SetCookie("theme", theme).WithURL(e2eBaseURL),
+			chromedp.Navigate(e2eBaseURL+"/"),
+			chromedp.Evaluate(`({class: document.documentElement.className,
+			 background: getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim()})`, &state),
+		); err != nil {
+			t.Fatalf("render %s theme: %v", theme, err)
+		}
+		themes[theme] = struct {
+			class      string
+			background string
+		}{class: state.Class, background: state.Background}
+	}
+	if themes["dark"].class != "theme-dark" || themes["light"].class != "theme-light" || themes["auto"].class != "theme-auto" || themes["dark"].background == "" || themes["light"].background == "" || themes["auto"].background == "" || themes["dark"].background == themes["light"].background {
+		t.Errorf("themes did not produce their required classes and distinct backgrounds: %v", themes)
+	}
+	if len(failures) > 0 {
+		t.Errorf("browser reported console or network failures: %s", strings.Join(failures, "; "))
+	}
+}
+
+func siteBrowser(t *testing.T) (context.Context, context.CancelFunc) {
+	t.Helper()
+	parent, cancelParent := context.WithTimeout(context.Background(), 3*time.Minute)
+	allocator, cancelAllocator := chromedp.NewRemoteAllocator(parent, e2eBrowser)
+	browser, cancelBrowser := chromedp.NewContext(allocator)
+	if err := chromedp.Run(browser); err != nil {
+		cancelBrowser()
+		cancelAllocator()
+		cancelParent()
+		t.Fatalf("connect to headless Chromium: %v", err)
+	}
+	return browser, func() { cancelBrowser(); cancelAllocator(); cancelParent() }
+}

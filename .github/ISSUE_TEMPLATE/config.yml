@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentation and usage support
+    url: https://github.com/webappsgo/casanon/tree/main/docs
+    about: Check the project documentation before opening a support request.
+  - name: Report a security vulnerability privately
+    url: https://github.com/webappsgo/casanon/security/advisories/new
+    about: Do not report vulnerabilities in public issues.

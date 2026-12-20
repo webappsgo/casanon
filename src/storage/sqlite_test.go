@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -481,6 +482,48 @@ func TestVerifySQLiteForeignKeysReportsViolations(t *testing.T) {
 	}
 	if err := verifySQLiteForeignKeys(context.Background(), db); err != nil {
 		t.Fatalf("verifySQLiteForeignKeys() with valid rows: %v", err)
+	}
+}
+
+func TestSQLiteMigrationFailureKeepsStoreForSelfHealingRetry(t *testing.T) {
+	ctx := context.Background()
+	dataDir := t.TempDir()
+	dbDir := filepath.Join(dataDir, "db")
+	if err := os.MkdirAll(dbDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := sql.Open("sqlite", filepath.Join(dbDir, "users.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE admins (id INTEGER PRIMARY KEY, username TEXT NOT NULL, password TEXT NOT NULL, email TEXT)`,
+		`INSERT INTO admins (id, username, password) VALUES (1, 'duplicate', 'hash-1'), (2, 'duplicate', 'hash-2')`,
+	} {
+		if _, err := legacy.Exec(statement); err != nil {
+			t.Fatalf("execute legacy setup %q: %v", statement, err)
+		}
+	}
+	if err := legacy.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenWithDatabaseDirAndBackupDir(ctx, dataDir, dbDir, filepath.Join(dataDir, "backups"))
+	if !errors.Is(err, ErrDatabaseUnavailable) || store == nil {
+		t.Fatalf("OpenWithDatabaseDirAndBackupDir() = (%v, %v), want retained store and unavailable error", store, err)
+	}
+	defer func() { _ = store.Close() }()
+	if _, err := store.usersWrite.ExecContext(ctx, `DELETE FROM admins WHERE id = 2`); err != nil {
+		t.Fatalf("repair duplicate legacy row: %v", err)
+	}
+	if err := store.CheckDatabase(ctx); err != nil {
+		t.Fatalf("CheckDatabase() did not complete the retry: %v", err)
+	}
+	var indexes int
+	if err := store.usersRead.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_admins_username'`).Scan(&indexes); err != nil {
+		t.Fatal(err)
+	}
+	if indexes != 1 {
+		t.Fatalf("username index count = %d, want 1 after migration retry", indexes)
 	}
 }
 

@@ -25,7 +25,7 @@ import (
 var ErrSetupTokenInvalid = errors.New("setup token is invalid or already used")
 var ErrAdminTokenInvalid = errors.New("administrator token is invalid")
 var ErrDatabaseDegraded = errors.New("remote database unavailable; using local SQLite mirror")
-var ErrDatabaseUnavailable = errors.New("remote database is unavailable and no completed local mirror exists")
+var ErrDatabaseUnavailable = errors.New("database is unavailable")
 var ErrMirrorJournalPending = errors.New("local mirror journal must be replayed before remote recovery")
 
 type databaseHandles struct {
@@ -51,6 +51,7 @@ type Store struct {
 	cacheOptions       DatabaseOptions
 	backupDir          string
 	primaryUnavailable bool
+	migrationPending   bool
 	seedServerPath     string
 	seedUsersPath      string
 }
@@ -184,8 +185,8 @@ func OpenWithDatabaseDirAndBackupDir(ctx context.Context, dataDir, dbDir, backup
 	}
 	store := &Store{serverRead: serverRead, serverWrite: serverWrite, usersRead: usersRead, usersWrite: usersWrite, driver: "sqlite", backupDir: backupDir, active: databaseHandles{serverRead: serverRead, serverWrite: serverWrite, usersRead: usersRead, usersWrite: usersWrite}}
 	if err := store.migrate(ctx); err != nil {
-		_ = store.Close()
-		return nil, fmt.Errorf("migrate databases: %w", err)
+		store.migrationPending = true
+		return store, fmt.Errorf("%w: migrate SQLite databases: %v", ErrDatabaseUnavailable, err)
 	}
 	return store, nil
 }
@@ -1387,6 +1388,12 @@ func (s *Store) CheckDatabase(ctx context.Context) error {
 	}
 	s.checkMu.Lock()
 	defer s.checkMu.Unlock()
+	if s.migrationPending {
+		if err := s.migrate(ctx); err != nil {
+			return fmt.Errorf("retry SQLite schema migration: %w", err)
+		}
+		s.migrationPending = false
+	}
 	if s.remote && (s.primaryUnavailable || s.serverRead == nil || s.serverWrite == nil || s.usersRead == nil || s.usersWrite == nil) {
 		if s.connect == nil {
 			return errors.New("remote database reconnect is unavailable")

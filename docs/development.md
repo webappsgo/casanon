@@ -30,10 +30,11 @@ The Docker runner accepts `DOCKER_TIMEOUT` (default `3600` seconds),
 `DOCKER_MEM` (default `8g`), `DOCKER_CPUS` (default `2`), and
 `DOCKER_CPU_SHARES` (default `256`). `PROJECT_TMP_DIR`, `GO_CACHE`, and
 `GO_BUILD` override the project-scoped temporary root and Go caches.
-The disposable application container places its run directory under
-`$PROJECT_TMP_DIR/runs/` so it remains isolated from the checkout. On success,
-the test trap removes that run directory. On failure, it keeps the directory
-and server logs for diagnosis and prints the retained path.
+The disposable application container bind-mounts `$PROJECT_TMP_DIR/runs/` at
+`/tmp/{project_org}/{internal_name}/runs/` so the service account can traverse
+the path after startup drops privileges. On success, the test trap removes the
+run directory. On failure, it keeps the directory and server logs under the
+project temporary root and prints the retained path.
 
 Project CSS is split into the shared `common.css` and `components.css`, the
 public `public.css`, and the admin `admin.css`. The server generates

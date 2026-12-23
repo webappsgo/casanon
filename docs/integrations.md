@@ -93,8 +93,8 @@ returns the Grafana dashboard document, and the Loki endpoint reports local
 outbound delivery state. When enabled, Loki delivery uses bounded asynchronous
 batches, tenant and bearer or Basic authentication settings, and the configured
 low-cardinality labels. The endpoint never probes Loki or returns log content,
-target details, or credentials. The
-administrator Metrics page and Bearer-token API at
+target details, or credentials. The administrator Metrics page and
+Bearer-token API at
 `/api/v1/server/administration/metrics` control endpoint access, collector
 options, and Prometheus, Grafana, and Loki status tokens. The Loki status token
 is distinct from the outbound push credential. Keep these endpoints on an

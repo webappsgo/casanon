@@ -126,7 +126,10 @@ func TestPinnedLokiClientRefusesRedirectsAndBoundsLevelLabels(t *testing.T) {
 }
 
 func TestLokiHandlerRedactsSecretsAndDoesNotForwardDebugByDefault(t *testing.T) {
-	sink := newLokiSink(LokiConfig{Enabled: true, URL: "http://127.0.0.1:1/loki/api/v1/push", Secrets: []string{"private-value", "list-secret"}}, http.DefaultClient)
+	sink := &LokiSink{
+		config: LokiConfig{Enabled: true, URL: "http://127.0.0.1:1/loki/api/v1/push", Secrets: []string{"private-value", "list-secret"}},
+		queue:  make(chan lokiLine, lokiQueueSize),
+	}
 	logger := slog.New(sink.Handler(slog.NewTextHandler(io.Discard, nil)))
 	logger.Debug("hidden")
 	logger = logger.WithGroup("scope").With("api_token", "bound-token")
@@ -143,7 +146,6 @@ func TestLokiHandlerRedactsSecretsAndDoesNotForwardDebugByDefault(t *testing.T) 
 	if !strings.Contains(line, `"api_token":"[REDACTED]"`) {
 		t.Fatalf("unredacted line %s", line)
 	}
-	_ = sink.Close(context.Background())
 }
 
 func TestLokiHandlerForwardsDebugOnlyToLokiWhenEnabled(t *testing.T) {

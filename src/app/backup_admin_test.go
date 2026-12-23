@@ -350,6 +350,84 @@ func TestReferencedExternalTLSFilesSkipsInternalAndDeduplicates(t *testing.T) {
 	}
 }
 
+func TestReferencedSyslogTLSFilesAreBackedUpAtConfiguredPaths(t *testing.T) {
+	configDir := filepath.Join(t.TempDir(), "config")
+	sslDir := filepath.Join(configDir, "ssl", "syslog")
+	if err := os.MkdirAll(sslDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, mode := range map[string]os.FileMode{"ca.pem": 0644, "client.pem": 0644, "client-key.pem": 0600, "unused.pem": 0600} {
+		if err := os.WriteFile(filepath.Join(sslDir, name), []byte(name), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	files, err := referencedExternalTLSFiles(config.ServerConfig{
+		ConfigDir: configDir, SyslogTLSCAFile: "syslog/ca.pem",
+		SyslogTLSClientCertFile: "syslog/client.pem", SyslogTLSClientKeyFile: "syslog/client-key.pem",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(files) != 3 {
+		t.Fatalf("referenced syslog TLS backup files = %+v", files)
+	}
+	byPath := make(map[string]backup.File, len(files))
+	for _, file := range files {
+		byPath[file.Path] = file
+	}
+	for _, name := range []string{"ssl/syslog/ca.pem", "ssl/syslog/client.pem"} {
+		if file, ok := byPath[name]; !ok || file.Sensitive {
+			t.Errorf("non-secret syslog TLS file %q = %+v, present=%t", name, file, ok)
+		}
+	}
+	key, ok := byPath["ssl/syslog/client-key.pem"]
+	if !ok || !key.Sensitive || key.Mode != 0600 {
+		t.Fatalf("syslog client-key backup = %+v, present=%t", key, ok)
+	}
+}
+
+func TestReferencedSyslogTLSClientKeyRequiresPrivateMode(t *testing.T) {
+	configDir := t.TempDir()
+	sslDir := filepath.Join(configDir, "ssl")
+	if err := os.MkdirAll(sslDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	key := filepath.Join(sslDir, "client-key.pem")
+	if err := os.WriteFile(key, []byte("private"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := referencedExternalTLSFiles(config.ServerConfig{ConfigDir: configDir, SyslogTLSClientKeyFile: "client-key.pem"}); err == nil {
+		t.Fatal("syslog backup accepted a client key without mode 0600")
+	}
+}
+
+func TestRestoreSyslogTLSClientKeyKeepsConfiguredPathAndPrivateMode(t *testing.T) {
+	configDir := t.TempDir()
+	adapter := &BackupAdminAdapter{options: BackupAdminAdapterOptions{ConfigDir: configDir}}
+	archive := &backup.Archive{Files: map[string]backup.File{
+		"ssl/syslog/client-key.pem": {Path: "ssl/syslog/client-key.pem", Data: []byte("private key"), Mode: 0600},
+	}}
+	if err := adapter.restoreFiles(archive); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(configDir, "ssl", "syslog", "client-key.pem")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatalf("restored syslog client-key mode = %04o, want 0600", info.Mode().Perm())
+	}
+}
+
+func TestVerificationTempKeepsSensitivePEMKeysPrivate(t *testing.T) {
+	name := "ssl/syslog/client-key.pem"
+	file := backup.File{Path: name, Data: []byte("private key"), Mode: 0600, Sensitive: true}
+	if mode := verificationFileMode(name, file); mode != 0600 {
+		t.Fatalf("verification temp mode = %04o, want 0600", mode)
+	}
+}
+
 func TestVerifySQLiteBackupRejectsCorruptDatabase(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("TMPDIR", root)

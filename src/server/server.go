@@ -61,6 +61,7 @@ type Options struct {
 	MetricsLokiToken               string
 	MetricsLokiStatus              func() LokiDeliveryStatus
 	MetricsLokiDropped             func() uint64
+	MetricsSyslogDropped           func() uint64
 	MetricsDurationBuckets         []float64
 	MetricsSizeBuckets             []float64
 	MetricsDataDir                 string

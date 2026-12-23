@@ -83,6 +83,9 @@ func newMetricsState(options Options) *metricsState {
 	if options.MetricsLokiDropped != nil {
 		state.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: prefix + "_loki_dropped_events_total", Help: "Log events dropped because the Loki delivery queue was full"}, func() float64 { return float64(options.MetricsLokiDropped()) }))
 	}
+	if options.MetricsSyslogDropped != nil {
+		state.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: prefix + "_syslog_dropped_events_total", Help: "Log events dropped because the remote syslog delivery queue was full"}, func() float64 { return float64(options.MetricsSyslogDropped()) }))
+	}
 	appInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: prefix + "_app_info", Help: "Application information"}, []string{"version", "commit", "build_date", "go_version"})
 	appInfo.WithLabelValues(options.Version, options.Commit, options.BuildDate, runtime.Version()).Set(1)
 	startTimestamp := prometheus.NewGauge(prometheus.GaugeOpts{Name: prefix + "_app_start_timestamp", Help: "Unix timestamp when the application started"})

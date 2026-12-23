@@ -765,6 +765,21 @@ func TestLoadLokiDeliverySettingsAndSecretValues(t *testing.T) {
 	}
 }
 
+func TestLoadRemoteSyslogSettings(t *testing.T) {
+	dir := t.TempDir()
+	contents := "log:\n  syslog:\n    enabled: true\n    forward_debug: true\n    address: logs.example.test:6515\n    transport: tls\n    app_name: casanon-edge\n    facility: local2\n    tls_verify_peer: true\n    tls_ca_file: collector-ca.pem\n    tls_client_cert_file: client.pem\n    tls_client_key_file: client-key.pem\n"
+	if err := writePrivateFile(filepath.Join(dir, "server.yml"), []byte(contents)); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load([]string{"--config", dir}, BuildInfo{ProjectName: "casanon"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SyslogEnabled || !cfg.SyslogForwardDebug || cfg.SyslogAddress != "logs.example.test:6515" || cfg.SyslogTransport != "tls" || cfg.SyslogAppName != "casanon-edge" || cfg.SyslogFacility != "local2" || !cfg.SyslogTLSVerifyPeer || cfg.SyslogTLSCAFile != "collector-ca.pem" || cfg.SyslogTLSClientCertFile != "client.pem" || cfg.SyslogTLSClientKeyFile != "client-key.pem" {
+		t.Fatalf("loaded remote syslog settings = %+v", cfg)
+	}
+}
+
 func TestLoadDisablesMalformedOperatorToken(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {

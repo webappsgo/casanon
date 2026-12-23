@@ -218,14 +218,14 @@ func Run(ctx context.Context, cfg *config.ServerConfig) error {
 	previous := slog.Default()
 	var err error
 	secrets := []string{}
-	if copy.MetricsLokiEnabled {
+	if copy.MetricsLokiEnabled || copy.SyslogEnabled {
 		secrets, err = config.ReadSecretValues(copy.ConfigDir)
 		if err != nil {
-			return fmt.Errorf("read configured secrets for Loki redaction: %w", err)
+			return fmt.Errorf("read configured secrets for remote log redaction: %w", err)
 		}
 	}
 	loki, err := logging.NewLokiSink(logging.LokiConfig{
-		Enabled: copy.MetricsLokiEnabled, ForwardDebug: copy.MetricsLokiDebug,
+		Enabled: copy.MetricsLokiEnabled, ForwardDebug: copy.MetricsLokiDebug, DebugActive: copy.Debug,
 		URL: copy.MetricsLokiURL, Tenant: copy.MetricsLokiTenant, Token: copy.MetricsLokiPushToken,
 		Username: copy.MetricsLokiUsername, Password: copy.MetricsLokiPassword,
 		Environment: copy.MetricsLokiEnvironment, Service: copy.ProjectName,
@@ -234,23 +234,46 @@ func Run(ctx context.Context, cfg *config.ServerConfig) error {
 	if err != nil {
 		return err
 	}
-	if copy.MetricsLokiEnabled {
-		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: loki.Handler(previous.Handler())}))
-		defer slog.SetDefault(previous)
+	syslog, err := logging.NewSyslogSink(logging.SyslogConfig{
+		Enabled: copy.SyslogEnabled, ForwardDebug: copy.SyslogForwardDebug, DebugActive: copy.Debug, TLSVerifyPeer: copy.SyslogTLSVerifyPeer,
+		Address: copy.SyslogAddress, Transport: copy.SyslogTransport, AppName: copy.SyslogAppName,
+		TLSCAFile: copy.SyslogTLSCAFile, TLSClientCertFile: copy.SyslogTLSClientCertFile, TLSClientKeyFile: copy.SyslogTLSClientKeyFile,
+		Facility: copy.SyslogFacility, ConfigDir: copy.ConfigDir, Secrets: secrets,
+	})
+	if err != nil {
+		closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = loki.Close(closeContext)
+		return err
+	}
+	if copy.MetricsLokiEnabled || copy.SyslogEnabled {
+		handler := previous.Handler()
+		if copy.MetricsLokiEnabled {
+			handler = loki.Handler(handler)
+		}
+		if copy.SyslogEnabled {
+			handler = syslog.Handler(handler)
+		}
+		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: handler}))
 		defer func() {
-			closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			if closeErr := loki.Close(closeContext); closeErr != nil {
-				slog.Warn("Loki delivery worker did not stop cleanly", "error", closeErr)
+			slog.SetDefault(previous)
+			closeSink := func(name string, close func(context.Context) error) {
+				closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if closeErr := close(closeContext); closeErr != nil {
+					previous.Warn(name+" delivery worker did not stop cleanly", "error", closeErr)
+				}
 			}
+			closeSink("remote syslog", syslog.Close)
+			closeSink("Loki", loki.Close)
 		}()
 	}
-	return runApplication(ctx, &copy, true, loki)
+	return runApplication(ctx, &copy, true, loki, syslog)
 }
 
 func runForTest(ctx context.Context, cfg *config.ServerConfig) error {
 	copy := *cfg
-	return runApplication(ctx, &copy, false, nil)
+	return runApplication(ctx, &copy, false, nil, nil)
 }
 
 func prepareStartupUpdate(cfg *config.ServerConfig, startedElevated bool) (string, error) {
@@ -365,7 +388,7 @@ func prepareStartupUpdate(cfg *config.ServerConfig, startedElevated bool) (strin
 	return "", reexecUpdatedBinary(currentPath, version, *cfg)
 }
 
-func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivileges bool, loki *logging.LokiSink) error {
+func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivileges bool, loki *logging.LokiSink, syslog *logging.SyslogSink) error {
 	startedElevated := processStartedElevated()
 	attemptVersion, err := prepareStartupUpdate(cfg, startedElevated)
 	if err != nil {
@@ -484,7 +507,7 @@ func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivilege
 	defer stop()
 	ctx = context.WithValue(ctx, startupSetupTokenKey{}, setupTokenBanner)
 	ctx = context.WithValue(ctx, startupDatabaseUnavailableKey{}, databaseUnavailable)
-	return runWithStore(ctx, *cfg, nil, store, &operatorToken, startedElevated, loki)
+	return runWithStore(ctx, *cfg, nil, store, &operatorToken, startedElevated, loki, syslog)
 }
 
 func databaseOptionsFromSettings(settings map[string]any, configDir string) (storage.DatabaseOptions, error) {
@@ -594,10 +617,10 @@ func stringSetting(value any) string {
 func run(ctx context.Context, cfg config.ServerConfig, listener net.Listener) error {
 	operatorToken := cfg.OperatorToken
 	cfg.OperatorToken = ""
-	return runWithStore(ctx, cfg, listener, nil, &operatorToken, processStartedElevated(), nil)
+	return runWithStore(ctx, cfg, listener, nil, &operatorToken, processStartedElevated(), nil, nil)
 }
 
-func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Listener, store *storage.Store, operatorTokenSecret *string, startedElevated bool, loki *logging.LokiSink) error {
+func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Listener, store *storage.Store, operatorTokenSecret *string, startedElevated bool, loki *logging.LokiSink, syslog *logging.SyslogSink) error {
 	updateAttempt, _ := ctx.Value(startupUpdateAttemptKey{}).(string)
 	setupTokenBanner, _ := ctx.Value(startupSetupTokenKey{}).(string)
 	databaseUnavailable, _ := ctx.Value(startupDatabaseUnavailableKey{}).(bool)
@@ -1031,6 +1054,9 @@ func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Lis
 		accessLogWriter = writer
 		if loki != nil && cfg.MetricsLokiEnabled {
 			accessLogWriter = logging.LokiWriter{Writer: writer, Sink: loki}
+		}
+		if syslog != nil && cfg.SyslogEnabled {
+			accessLogWriter = logging.SyslogWriter{Writer: accessLogWriter, Sink: syslog}
 		}
 		defer func() {
 			if err := accessLogCloser.Close(); err != nil {
@@ -1555,6 +1581,12 @@ func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Lis
 				return 0
 			}
 			return loki.Dropped()
+		},
+		MetricsSyslogDropped: func() uint64 {
+			if syslog == nil {
+				return 0
+			}
+			return syslog.Dropped()
 		},
 		MetricsDataDir: cfg.DataDir, SecurityTxtFile: securityTxtFile,
 		Address: address, Mode: cfg.Mode, StartTime: startedAt,

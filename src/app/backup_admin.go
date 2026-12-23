@@ -868,10 +868,7 @@ func (a *BackupAdminAdapter) extractVerificationTemp(archive *backup.Archive) (r
 		if err := os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			return err
 		}
-		mode := os.FileMode(0600)
-		if !sensitiveBackupPath(name) {
-			mode = 0644
-		}
+		mode := verificationFileMode(name, file)
 		if err := os.WriteFile(target, file.Data, mode); err != nil {
 			return err
 		}
@@ -885,7 +882,8 @@ func (a *BackupAdminAdapter) restoreFiles(archive *backup.Archive) error {
 		if err != nil {
 			return err
 		}
-		if err := atomicRestoreFile(target, file.Data, sensitiveBackupPath(name)); err != nil {
+		privateMode := file.Mode&0777 == 0600
+		if err := atomicRestoreFile(target, file.Data, sensitiveBackupPath(name) || privateMode); err != nil {
 			return err
 		}
 	}
@@ -1064,6 +1062,13 @@ func normalizedBackupDriver(value string) string {
 }
 func sensitiveBackupPath(name string) bool {
 	return name == "secrets.yml" || name == "app_secrets.json" || name == "server.db" || name == "users.db" || strings.HasSuffix(name, ".key") || strings.Contains(name, "private")
+}
+
+func verificationFileMode(name string, file backup.File) os.FileMode {
+	if sensitiveBackupPath(name) || file.Sensitive || file.Mode&0777 == 0600 {
+		return 0600
+	}
+	return 0644
 }
 
 func disabledRetentionValue(value string) bool {

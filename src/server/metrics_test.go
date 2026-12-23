@@ -64,6 +64,16 @@ func TestMetricsExposeBoundedDatabaseSchedulerAndRateLimitSeries(t *testing.T) {
 	}
 }
 
+func TestMetricsExposeSyslogDroppedEvents(t *testing.T) {
+	dropped := uint64(4)
+	state := newMetricsState(Options{MetricsSyslogDropped: func() uint64 { return dropped }})
+	recorder := httptest.NewRecorder()
+	promhttp.HandlerFor(state.registry, promhttp.HandlerOpts{}).ServeHTTP(recorder, httptest.NewRequest("GET", "/metrics", nil))
+	if !strings.Contains(recorder.Body.String(), "casanon_syslog_dropped_events_total 4") {
+		t.Fatalf("Prometheus output omitted syslog drop count: %s", recorder.Body.String())
+	}
+}
+
 func TestGrafanaDashboardIncludesEveryNewMetricCategory(t *testing.T) {
 	store, err := storage.Open(context.Background(), t.TempDir())
 	if err != nil {

@@ -24,7 +24,7 @@ const lokiQueueSize = 10000
 const lokiBatchSize = 1000
 
 type LokiConfig struct {
-	Enabled, ForwardDebug                                        bool
+	Enabled, ForwardDebug, DebugActive                           bool
 	URL, Tenant, Token, Username, Password, Environment, Service string
 	Secrets                                                      []string
 }
@@ -93,7 +93,7 @@ type lokiLookupFunc func(context.Context, string) ([]netip.Addr, error)
 
 func validateLokiURL(ctx context.Context, rawURL string, lookup lokiLookupFunc) (*url.URL, []netip.Addr, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" || u.Path != "/loki/api/v1/push" || u.EscapedPath() != "/loki/api/v1/push" || u.Scheme != "https" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Host == "" || u.Path != "/loki/api/v1/push" || u.EscapedPath() != "/loki/api/v1/push" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, nil, errors.New("invalid Loki push URL")
 	}
 	if port := u.Port(); port != "" {
@@ -107,8 +107,8 @@ func validateLokiURL(ctx context.Context, rawURL string, lookup lokiLookupFunc) 
 		return nil, nil, errors.New("invalid Loki host")
 	}
 	if ip, parseErr := netip.ParseAddr(host); parseErr == nil {
-		if !safeLokiAddress(ip) {
-			return nil, nil, errors.New("loki host is not a public address")
+		if !safeLokiAddress(ip) || u.Scheme == "http" && !trustedLokiHTTPAddress(ip) {
+			return nil, nil, errors.New("loki target address is not allowed for its scheme")
 		}
 		return u, []netip.Addr{ip.Unmap()}, nil
 	}
@@ -121,7 +121,7 @@ func validateLokiURL(ctx context.Context, rawURL string, lookup lokiLookupFunc) 
 	validated := make([]netip.Addr, 0, len(addresses))
 	for _, address := range addresses {
 		address = address.Unmap().WithZone("")
-		if !safeLokiAddress(address) {
+		if !safeLokiAddress(address) || u.Scheme == "http" && !trustedLokiHTTPAddress(address) {
 			return nil, nil, errors.New("loki host resolved to a prohibited address")
 		}
 		validated = append(validated, address)
@@ -131,18 +131,20 @@ func validateLokiURL(ctx context.Context, rawURL string, lookup lokiLookupFunc) 
 
 func safeLokiAddress(address netip.Addr) bool {
 	address = address.Unmap().WithZone("")
-	if !address.IsValid() || !address.IsGlobalUnicast() || address.IsPrivate() || address.IsLoopback() || address.IsLinkLocalUnicast() || address.IsLinkLocalMulticast() || address.IsMulticast() || address.IsUnspecified() {
+	if !address.IsValid() || address.IsLinkLocalUnicast() || address.IsLinkLocalMulticast() || address.IsMulticast() || address.IsUnspecified() {
 		return false
 	}
-	return !netip.MustParsePrefix("100.64.0.0/10").Contains(address)
+	return !netip.MustParsePrefix("100.64.0.0/10").Contains(address) && (address.IsGlobalUnicast() || address.IsPrivate() || address.IsLoopback())
+}
+
+func trustedLokiHTTPAddress(address netip.Addr) bool {
+	address = address.Unmap().WithZone("")
+	return address.IsPrivate() || address.IsLoopback()
 }
 
 func newPinnedLokiClient(u *url.URL, addresses []netip.Addr) *http.Client {
 	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	port := u.Port()
-	if port == "" {
-		port = "443"
-	}
+	port := lokiPort(u)
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{Proxy: nil, DialContext: func(ctx context.Context, network, target string) (net.Conn, error) {
 		targetHost, targetPort, err := net.SplitHostPort(target)
@@ -160,6 +162,16 @@ func newPinnedLokiClient(u *url.URL, addresses []netip.Addr) *http.Client {
 		return nil, &lokiPreSendError{cause: last}
 	}}
 	return &http.Client{Transport: transport, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+func lokiPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if u.Scheme == "http" {
+		return "80"
+	}
+	return "443"
 }
 
 type lokiPreSendError struct{ cause error }
@@ -223,7 +235,7 @@ func (s *LokiSink) Close(ctx context.Context) error {
 }
 
 func (s *LokiSink) enqueue(record slog.Record) {
-	if !s.config.Enabled || (record.Level < slog.LevelInfo && !s.config.ForwardDebug) {
+	if !s.config.Enabled || (record.Level < slog.LevelInfo && (!s.config.ForwardDebug || !s.config.DebugActive)) {
 		return
 	}
 	attrs := make(map[string]any)
@@ -499,7 +511,7 @@ type lokiHandler struct {
 }
 
 func (h lokiHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	return h.next.Enabled(ctx, level) || h.sink.config.Enabled && h.sink.config.ForwardDebug && level < slog.LevelInfo
+	return h.next.Enabled(ctx, level) || h.sink.config.Enabled && h.sink.config.ForwardDebug && h.sink.config.DebugActive && level < slog.LevelInfo
 }
 func (h lokiHandler) Handle(ctx context.Context, record slog.Record) error {
 	var err error

@@ -48,10 +48,47 @@ func TestLokiSinkBatchesWithLabelsTenantAndBearerAuth(t *testing.T) {
 }
 
 func TestLokiSinkRejectsPublicHTTPAndCredentialURL(t *testing.T) {
-	for _, target := range []string{"http://example.com/loki/api/v1/push", "https://user:pass@example.com/loki/api/v1/push", "https://127.0.0.1/loki/api/v1/push", "https://[::1]/loki/api/v1/push", "https://logs.example.test/loki%2fapi/v1/push", "https://logs.example.test:99999/loki/api/v1/push"} {
+	for _, target := range []string{"http://example.com/loki/api/v1/push", "https://user:pass@example.com/loki/api/v1/push", "https://logs.example.test/loki%2fapi/v1/push", "https://logs.example.test:99999/loki/api/v1/push"} {
 		if _, err := NewLokiSink(LokiConfig{Enabled: true, URL: target}); err == nil {
 			t.Errorf("accepted unsafe Loki URL %q", target)
 		}
+	}
+}
+
+func TestLokiSinkAllowsTrustedHTTPAndPinsItsDefaultPort(t *testing.T) {
+	for _, target := range []string{"http://127.0.0.1/loki/api/v1/push", "http://10.0.0.8/loki/api/v1/push", "https://127.0.0.1/loki/api/v1/push"} {
+		u, addresses, err := validateLokiURL(context.Background(), target, nil)
+		if err != nil {
+			t.Fatalf("validate trusted Loki target %q: %v", target, err)
+		}
+		if len(addresses) == 0 {
+			t.Fatalf("trusted Loki target %q returned no pinned addresses", target)
+		}
+		port := "443"
+		if u.Scheme == "http" {
+			port = "80"
+		}
+		if gotPort := lokiPort(u); gotPort != port {
+			t.Fatalf("default port for %q = %q; want %q", target, gotPort, port)
+		}
+	}
+	lookup := func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("1.1.1.1")}, nil
+	}
+	if _, _, err := validateLokiURL(context.Background(), "http://loki.example/loki/api/v1/push", lookup); err == nil {
+		t.Fatal("accepted public HTTP Loki target")
+	}
+	lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("10.0.0.8")}, nil
+	}
+	if _, addresses, err := validateLokiURL(context.Background(), "http://loki.example/loki/api/v1/push", lookup); err != nil || len(addresses) != 1 {
+		t.Fatalf("private HTTP Loki target = %v, %v", addresses, err)
+	}
+	lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("10.0.0.8"), netip.MustParseAddr("1.1.1.1")}, nil
+	}
+	if _, _, err := validateLokiURL(context.Background(), "http://loki.example/loki/api/v1/push", lookup); err == nil {
+		t.Fatal("accepted mixed private and public HTTP Loki target")
 	}
 }
 
@@ -110,7 +147,7 @@ func TestLokiHandlerRedactsSecretsAndDoesNotForwardDebugByDefault(t *testing.T) 
 }
 
 func TestLokiHandlerForwardsDebugOnlyToLokiWhenEnabled(t *testing.T) {
-	sink := newLokiSink(LokiConfig{Enabled: true, ForwardDebug: true}, http.DefaultClient)
+	sink := newLokiSink(LokiConfig{Enabled: true, ForwardDebug: true, DebugActive: true}, http.DefaultClient)
 	var local bytes.Buffer
 	logger := slog.New(sink.Handler(slog.NewTextHandler(&local, &slog.HandlerOptions{Level: slog.LevelInfo})))
 	logger.Debug("remote-only debug")
@@ -119,6 +156,16 @@ func TestLokiHandlerForwardsDebugOnlyToLokiWhenEnabled(t *testing.T) {
 	}
 	if local.Len() != 0 {
 		t.Fatalf("debug record leaked to the local info-level handler: %q", local.String())
+	}
+	_ = sink.Close(context.Background())
+}
+
+func TestLokiDebugSwitchDoesNotEnableDebugMode(t *testing.T) {
+	sink := newLokiSink(LokiConfig{Enabled: true, ForwardDebug: true}, http.DefaultClient)
+	logger := slog.New(sink.Handler(slog.NewTextHandler(io.Discard, nil)))
+	logger.Debug("debug mode is off")
+	if len(sink.queue) != 0 {
+		t.Fatal("Loki forwarded debug without active debug mode")
 	}
 	_ = sink.Close(context.Background())
 }

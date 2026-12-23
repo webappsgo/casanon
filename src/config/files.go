@@ -2149,6 +2149,49 @@ func applyFileConfig(cfg *ServerConfig, values map[string]any, args []string) {
 		slog.Warn("Loki delivery disabled because its push URL is empty", "key", "metrics.loki.url")
 		cfg.MetricsLokiEnabled = false
 	}
+	syslog := nestedMap(nestedMap(values, "log"), "syslog")
+	if raw, exists := syslog["enabled"]; exists {
+		if enabled, ok := parseConfigBool(raw); ok {
+			cfg.SyslogEnabled = enabled
+		} else {
+			slog.Warn("invalid remote syslog enabled setting; using default", "key", "log.syslog.enabled")
+		}
+	}
+	if raw, exists := syslog["forward_debug"]; exists {
+		if enabled, ok := parseConfigBool(raw); ok {
+			cfg.SyslogForwardDebug = enabled
+		} else {
+			slog.Warn("invalid remote syslog debug setting; using default", "key", "log.syslog.forward_debug")
+		}
+	}
+	cfg.SyslogAddress = stringValue(syslog["address"])
+	if transport := strings.ToLower(strings.TrimSpace(stringValue(syslog["transport"]))); transport != "" {
+		if transport == "udp" || transport == "tcp" || transport == "tls" {
+			cfg.SyslogTransport = transport
+		} else {
+			slog.Warn("invalid remote syslog transport; using default", "key", "log.syslog.transport", "default", cfg.SyslogTransport)
+		}
+	}
+	if value := stringValue(syslog["app_name"]); value != "" {
+		cfg.SyslogAppName = value
+	}
+	if value := strings.ToLower(strings.TrimSpace(stringValue(syslog["facility"]))); value != "" {
+		cfg.SyslogFacility = value
+	}
+	if raw, exists := syslog["tls_verify_peer"]; exists {
+		if verify, ok := parseConfigBool(raw); ok {
+			cfg.SyslogTLSVerifyPeer = verify
+		} else {
+			slog.Warn("invalid remote syslog TLS verification setting; using default", "key", "log.syslog.tls_verify_peer")
+		}
+	}
+	cfg.SyslogTLSCAFile = stringValue(syslog["tls_ca_file"])
+	cfg.SyslogTLSClientCertFile = stringValue(syslog["tls_client_cert_file"])
+	cfg.SyslogTLSClientKeyFile = stringValue(syslog["tls_client_key_file"])
+	if cfg.SyslogEnabled && cfg.SyslogAddress == "" {
+		slog.Warn("remote syslog disabled because its address is empty", "key", "log.syslog.address")
+		cfg.SyslogEnabled = false
+	}
 	if cfg.MetricsEnabled && (cfg.MetricsPrometheusToken == "" || cfg.MetricsGrafanaToken == "" || cfg.MetricsLokiToken == "") {
 		slog.Error("metrics service authentication is unavailable", "key", "metrics.*.token")
 	}

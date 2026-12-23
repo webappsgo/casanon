@@ -148,6 +148,16 @@ type ServerConfig struct {
 	MetricsLokiUsername          string
 	MetricsLokiPassword          string
 	MetricsLokiEnvironment       string
+	SyslogEnabled                bool
+	SyslogForwardDebug           bool
+	SyslogAddress                string
+	SyslogTransport              string
+	SyslogAppName                string
+	SyslogFacility               string
+	SyslogTLSVerifyPeer          bool
+	SyslogTLSCAFile              string
+	SyslogTLSClientCertFile      string
+	SyslogTLSClientKeyFile       string
 	SSLEnabled                   bool
 	SSLCert                      string
 	SSLKey                       string
@@ -226,6 +236,7 @@ func Load(args []string, info BuildInfo) (ServerConfig, error) {
 		MetricsDurationBuckets: []float64{0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10},
 		MetricsSizeBuckets:     []float64{100, 1000, 10000, 100000, 1000000, 10000000},
 		AccessLogType:          "apache", AccessLogFile: "access.log",
+		SyslogTransport: "udp", SyslogAppName: info.ProjectName, SyslogFacility: "user", SyslogTLSVerifyPeer: true,
 		SchedulerSchedules: map[string]string{}, SchedulerEnabled: map[string]bool{},
 		SchedulerRetryOnFail: map[string]bool{"geoip_update": true, "blocklist_update": true, "cve_update": true},
 		SchedulerRetryDelay:  map[string]time.Duration{"geoip_update": time.Hour, "blocklist_update": time.Hour, "cve_update": 5 * time.Minute},
@@ -234,6 +245,9 @@ func Load(args []string, info BuildInfo) (ServerConfig, error) {
 	}
 	if cfg.ProjectName == "" {
 		cfg.ProjectName = "casanon"
+	}
+	if cfg.SyslogAppName == "" {
+		cfg.SyslogAppName = cfg.ProjectName
 	}
 	if cfg.ProjectOrg == "" {
 		cfg.ProjectOrg = "webappsgo"

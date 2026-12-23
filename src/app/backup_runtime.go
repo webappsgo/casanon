@@ -303,7 +303,7 @@ func sqliteBackupSource(manifest backup.Manifest) bool {
 
 func referencedExternalTLSFiles(cfg config.ServerConfig) ([]backup.File, error) {
 	result := make([]backup.File, 0, 2)
-	seen := make(map[string]struct{})
+	seen := make(map[string]int)
 	for _, item := range []struct {
 		configured string
 		name       string
@@ -329,7 +329,7 @@ func referencedExternalTLSFiles(cfg config.ServerConfig) ([]backup.File, error) 
 		if _, exists := seen[absolute]; exists {
 			continue
 		}
-		seen[absolute] = struct{}{}
+		seen[absolute] = len(result)
 		data, err := os.ReadFile(absolute)
 		if err != nil {
 			return nil, fmt.Errorf("read referenced TLS file: %w", err)
@@ -340,5 +340,73 @@ func referencedExternalTLSFiles(cfg config.ServerConfig) ([]backup.File, error) 
 		}
 		result = append(result, backup.File{Path: item.name, Data: data, Mode: int64(info.Mode().Perm()), ModTime: info.ModTime(), Sensitive: item.name == "ssl-external/key.pem"})
 	}
+	for _, item := range []struct {
+		configured string
+		sensitive  bool
+	}{{cfg.SyslogTLSCAFile, false}, {cfg.SyslogTLSClientCertFile, false}, {cfg.SyslogTLSClientKeyFile, true}} {
+		if item.configured == "" {
+			continue
+		}
+		path, archiveName, err := resolveSyslogTLSBackupFile(cfg.ConfigDir, item.configured)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("stat referenced syslog TLS file: %w", err)
+		}
+		if item.sensitive && (!info.Mode().IsRegular() || info.Mode().Perm() != 0600) {
+			return nil, errors.New("referenced syslog TLS client key must be a regular file with mode 0600")
+		}
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			return nil, err
+		}
+		if index, exists := seen[absolute]; exists {
+			if item.sensitive {
+				result[index].Sensitive = true
+				result[index].Mode = 0600
+			}
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("read referenced syslog TLS file: %w", err)
+		}
+		mode := int64(info.Mode().Perm())
+		if item.sensitive {
+			mode = 0600
+		}
+		seen[absolute] = len(result)
+		result = append(result, backup.File{Path: archiveName, Data: data, Mode: mode, ModTime: info.ModTime(), Sensitive: item.sensitive})
+	}
 	return result, nil
+}
+
+func resolveSyslogTLSBackupFile(configDir, configured string) (string, string, error) {
+	if strings.ContainsAny(configured, "\\\x00") || filepath.IsAbs(configured) || filepath.VolumeName(configured) != "" || filepath.Clean(configured) != configured || configured == "." || configured == ".." || strings.HasPrefix(configured, ".."+string(filepath.Separator)) {
+		return "", "", errors.New("invalid log.syslog TLS file path")
+	}
+	root := filepath.Join(configDir, "ssl")
+	path := filepath.Join(root, configured)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", "", fmt.Errorf("stat referenced syslog TLS file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", "", errors.New("referenced syslog TLS file is not regular")
+	}
+	resolvedRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", "", err
+	}
+	resolvedPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", "", err
+	}
+	relative, err := filepath.Rel(resolvedRoot, resolvedPath)
+	if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		return "", "", errors.New("referenced syslog TLS file escapes config ssl directory")
+	}
+	return path, filepath.ToSlash(filepath.Join("ssl", configured)), nil
 }

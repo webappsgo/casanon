@@ -411,6 +411,68 @@ func TestOrdinaryTabRemovesPreviousServiceWorkerAndCaches(t *testing.T) {
 	}
 }
 
+func TestPreviousWorkerUpgradeUsesCurrentBuildAcrossTwoLoads(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/about"),
+		chromedp.Evaluate(`(async () => {
+			await navigator.serviceWorker.register("/__e2e/previous-sw.js", { scope: "/" });
+			await navigator.serviceWorker.ready;
+			const deadline = Date.now() + 10000;
+			while (!navigator.serviceWorker.controller && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
+		})()`, nil, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("install previous worker before upgrade: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`window.name = "0"`, nil)); err != nil {
+		t.Fatalf("reset previous-worker load counter: %v", err)
+	}
+	if err := addPageStartScript(ctx, `window.name = String((Number(window.name) || 0) + 1);`); err != nil {
+		t.Fatalf("prepare previous-worker upgrade fixture: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Navigate(e2eBaseURL+"/__e2e/pwa-form")); err != nil {
+		t.Fatalf("load current build under previous worker: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(4*time.Second)); err != nil {
+		t.Fatalf("wait for current worker takeover: %v", err)
+	}
+	var state struct {
+		Loads       int      `json:"loads"`
+		Build       string   `json:"build"`
+		Script      string   `json:"script"`
+		Active      string   `json:"active"`
+		CacheNames  []string `json:"cacheNames"`
+		PageHeading string   `json:"pageHeading"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`navigator.serviceWorker.getRegistration("/").then(async (registration) => ({
+		loads: Number(window.name),
+		build: document.querySelector('meta[name="build"]')?.content || "",
+		script: document.querySelector('script[src*="/static/js/app.js"]')?.src || "",
+		active: registration?.active?.scriptURL || "",
+		cacheNames: await caches.keys(),
+		pageHeading: document.querySelector("h1")?.textContent || "",
+	}))`, &state, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("inspect current build after previous-worker upgrade: %v", err)
+	}
+	if state.Loads != 2 || state.Build != "e2e" || !strings.HasSuffix(state.Script, "/static/js/app.js?v=e2e") || !strings.HasSuffix(state.Active, "/sw.js") || state.PageHeading != "PWA form fixture" {
+		t.Fatalf("previous worker did not upgrade to the current build across two loads: %+v", state)
+	}
+	currentCacheFound := false
+	for _, cacheName := range state.CacheNames {
+		if strings.HasPrefix(cacheName, "Casanon-cache-e2e-") {
+			currentCacheFound = true
+		}
+	}
+	if !currentCacheFound || containsString(state.CacheNames, "Casanon-previous-build") {
+		t.Fatalf("previous-build caches remain after worker takeover: %v", state.CacheNames)
+	}
+}
+
 func TestOrdinaryTabClearsCachesWithoutServiceWorkerSupport(t *testing.T) {
 	ctx, cancel := siteBrowser(t)
 	defer cancel()
@@ -538,6 +600,9 @@ func TestInstalledAppPromptsForWorkerThatFinishesInstalling(t *testing.T) {
 	); err != nil {
 		t.Fatalf("install prior worker: %v", err)
 	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`window.name = "0"`, nil)); err != nil {
+		t.Fatalf("reset installed-app load counter: %v", err)
+	}
 	if err := addPageStartScript(ctx, `
 		Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
 		const firstInstalledLoad = Number(window.name) === 0;
@@ -615,7 +680,7 @@ func siteBrowser(t *testing.T) (context.Context, context.CancelFunc) {
 	t.Helper()
 	parent, cancelParent := context.WithTimeout(context.Background(), 3*time.Minute)
 	allocator, cancelAllocator := chromedp.NewRemoteAllocator(parent, e2eBrowser)
-	browser, cancelBrowser := chromedp.NewContext(allocator)
+	browser, cancelBrowser := chromedp.NewContext(allocator, chromedp.WithNewBrowserContext())
 	if err := chromedp.Run(browser); err != nil {
 		cancelBrowser()
 		cancelAllocator()

@@ -44,7 +44,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => (key.startsWith(CACHE_PREFIX) || key.startsWith("casanon-")) && key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.toLowerCase().startsWith("casanon-") && key !== CACHE_NAME && key !== STRINGS_CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });

@@ -120,6 +120,7 @@ self.addEventListener("message", (event) => {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="build" content="e2e">
   <meta name="service-worker" content="required">
   <title>PWA form fixture</title>
   <link rel="stylesheet" href="/static/css/common.css">
@@ -139,7 +140,7 @@ self.addEventListener("message", (event) => {
     </div>
   </main>
   <div id="banner-dock" data-update-available="Update available" data-update-now="Update now" data-update-later="Later"></div>
-  <script src="/static/js/app.js" defer></script>
+  <script src="/static/js/app.js?v=e2e" defer></script>
 </body>
 </html>`))
 	})

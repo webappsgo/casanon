@@ -599,7 +599,7 @@ func TestPWAServiceWorkerUsesBuildStampAndPublicPagesDeclareOfflineVariant(t *te
 	if worker.Header().Get("Cache-Control") != "no-cache" || worker.Header().Get("ETag") != `"1.2.3-abcdef0"` {
 		t.Fatalf("service worker cache headers = %#v", worker.Header())
 	}
-	for _, cacheName := range []string{`const CACHE_PREFIX = "Casanon-cache-"`, `const STRINGS_CACHE = "Casanon-offline-strings"`, `key.startsWith("casanon-")`} {
+	for _, cacheName := range []string{`const CACHE_PREFIX = "Casanon-cache-"`, `const STRINGS_CACHE = "Casanon-offline-strings"`, `key.toLowerCase().startsWith("casanon-")`} {
 		if !strings.Contains(worker.Body.String(), cacheName) {
 			t.Errorf("service worker is missing application-owned cache name %q", cacheName)
 		}

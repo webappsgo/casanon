@@ -53,7 +53,8 @@ RUN apk add --no-cache \
     tor \
     i2pd \
     tzdata \
-    ca-certificates
+    ca-certificates && \
+    apk upgrade --no-cache
 
 ENV TZ=America/New_York \
     DATABASE_DIR=/data/db/sqlite

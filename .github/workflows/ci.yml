@@ -50,6 +50,7 @@ jobs:
         env:
           PROJECT_ORG: webappsgo
           INTERNAL_NAME: casanon
+          PROJECT_TMP_DIR: /tmp/webappsgo/casanon
         run: |
           run_root="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME/runs"
           mkdir -p "$run_root"

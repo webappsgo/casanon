@@ -212,7 +212,7 @@ func listenerPorts(value string, sslEnabled bool) (httpPort, httpsPort string, d
 
 func Run(ctx context.Context, cfg *config.ServerConfig) error {
 	consoleLoggerOnce.Do(func() {
-		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: slog.Default().Handler()}))
+		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: slog.NewTextHandler(os.Stderr, nil)}))
 	})
 	copy := *cfg
 	return runApplication(ctx, &copy, true)
@@ -377,6 +377,9 @@ func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivilege
 		if err := service.FinalizeStartup(*cfg); err != nil {
 			return fmt.Errorf("finalize service ownership: %w", err)
 		}
+	}
+	dnsUpdateKeyImport := readStartupDNSUpdateKey(cfg.ConfigDir)
+	if dropPrivileges {
 		if err := service.DropStartupPrivileges(*cfg); err != nil {
 			return fmt.Errorf("drop service privileges: %w", err)
 		}
@@ -405,6 +408,11 @@ func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivilege
 	}
 	if databaseUnavailable {
 		slog.Error("database unavailable at startup; starting in maintenance until self-healing reconnects", "error", err)
+	}
+	if !databaseUnavailable {
+		if err := applyStartupDNSUpdateKey(ctx, cfg.ConfigDir, store, dnsUpdateKeyImport); err != nil {
+			return fmt.Errorf("apply RFC 2136 DNS key file import: %w", err)
+		}
 	}
 	defer func() {
 		if err := store.Close(); err != nil {
@@ -1507,6 +1515,28 @@ func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Lis
 		DNSListenerEnabled: cfg.DNSEnabled, DNSListenerAddress: cfg.DNSAddress, DNSListenerPort: cfg.DNSPort,
 		DNSOverTLSListenerEnabled: dnsTLSListener != nil, TLSListenerEnabled: httpsEnabled,
 		CertificateSource: certificateSource, CertificateExpiresAt: certificateExpiry(certificate, certificateLoaded),
+		RenewCertificate: func(renewContext context.Context) (time.Time, error) {
+			if acmeManager == nil {
+				return time.Time{}, errors.New("managed certificate renewal is unavailable")
+			}
+			if err := acmeManager.ForceRenew(renewContext); err != nil {
+				return time.Time{}, err
+			}
+			if cfg.SSLLetsEncryptChallenge == "dns-01" && store != nil {
+				if err := store.SetAppSecret(renewContext, "dns_validated_at", time.Now().UTC().Format(time.RFC3339)); err != nil {
+					return time.Time{}, fmt.Errorf("record successful DNS-01 validation: %w", err)
+				}
+			}
+			managed, _, err := appssl.LoadConfiguredCertificate(cfg.ConfigDir, cfg.SSLCert, cfg.SSLKey, certificateHostname(cfg), "", time.Now())
+			if err != nil {
+				return time.Time{}, fmt.Errorf("load renewed certificate: %w", err)
+			}
+			expiresAt := certificateExpiry(managed, true)
+			if expiresAt.IsZero() {
+				return time.Time{}, errors.New("renewed certificate has no expiry")
+			}
+			return expiresAt, nil
+		},
 		SOCKSListenerAddress: socksListenerAddress, SOCKSListenerEnabled: cfg.SOCKSEnabled, SOCKSListenerPort: activeSOCKSPort,
 		HTTPProxyListenerAddress: activeHTTPProxyAddress, HTTPProxyListenerEnabled: cfg.HTTPProxyEnabled, HTTPProxyListenerPort: activeHTTPProxyPort,
 		TrustedProxies: cfg.TrustedProxies, ProxyIPHeader: cfg.ProxyIPHeader,

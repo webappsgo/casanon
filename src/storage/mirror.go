@@ -15,8 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -220,20 +220,20 @@ END`, nil
 }
 
 type localMirror struct {
-	db       *sql.DB
-	readDB   *sql.DB
-	path     string
-	key      []byte
-	interval time.Duration
-	maxAge   time.Duration
-	mu       sync.Mutex
-	replayMu sync.Mutex
-	lastSync time.Time
-	lastDegradedLog time.Time
+	db                    *sql.DB
+	readDB                *sql.DB
+	path                  string
+	key                   []byte
+	interval              time.Duration
+	maxAge                time.Duration
+	mu                    sync.Mutex
+	replayMu              sync.Mutex
+	lastSync              time.Time
+	lastDegradedLog       time.Time
 	degradedEventRecorded bool
-	dirty    bool
-	stop     context.CancelFunc
-	done     chan struct{}
+	dirty                 bool
+	stop                  context.CancelFunc
+	done                  chan struct{}
 }
 
 type MirrorStatus struct {
@@ -324,13 +324,13 @@ func (s *Store) readDBForQuery(ctx context.Context, remoteDB *sql.DB, query stri
 }
 
 type mirrorFallbackRow struct {
-	row      *sql.Row
-	store    *Store
-	ctx      context.Context
-	remoteDB *sql.DB
-	query    string
-	args     []any
-	retryRemote bool
+	row             *sql.Row
+	store           *Store
+	ctx             context.Context
+	remoteDB        *sql.DB
+	query           string
+	args            []any
+	retryRemote     bool
 	switchOnFailure bool
 }
 
@@ -566,9 +566,9 @@ func (s *Store) replayMirrorJournal(ctx context.Context) (int, error) {
 			localUpdatedAt := mirrorValueString(entry.rowData["updated_at"])
 			remoteUpdatedAt := mirrorValueString(current["updated_at"])
 			details, marshalErr := json.Marshal(map[string]string{
-				"table": entry.table,
-				"row_key": mirrorJournalRowKeyString(entry.rowKey),
-				"local_updated_at": localUpdatedAt,
+				"table":             entry.table,
+				"row_key":           mirrorJournalRowKeyString(entry.rowKey),
+				"local_updated_at":  localUpdatedAt,
 				"remote_updated_at": remoteUpdatedAt,
 			})
 			if marshalErr != nil {
@@ -684,7 +684,7 @@ func (s *Store) readMirrorRemoteRow(ctx context.Context, tx *sql.Tx, table strin
 	if err != nil {
 		return nil, false, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return nil, false, err
@@ -809,7 +809,7 @@ func (s *Store) mirrorColumnTypes(ctx context.Context, table string) (map[string
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	types := make(map[string]string)
 	for rows.Next() {
 		var ordinal, notNull, primary int
@@ -859,11 +859,11 @@ func databaseMirrorValue(value any, binary bool) any {
 		return typed.String()
 	case string:
 		if binary {
-		if strings.HasPrefix(typed, "hex:") {
-			if decoded, err := hex.DecodeString(strings.TrimPrefix(typed, "hex:")); err == nil {
-				return decoded
+			if strings.HasPrefix(typed, "hex:") {
+				if decoded, err := hex.DecodeString(strings.TrimPrefix(typed, "hex:")); err == nil {
+					return decoded
+				}
 			}
-		}
 		}
 	}
 	return value
@@ -1240,7 +1240,7 @@ func (s *Store) ensureMirrorTablesComplete(ctx context.Context, completed map[st
 	if err != nil {
 		return fmt.Errorf("list required local mirror tables: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var table string
 		if err := rows.Scan(&table); err != nil {

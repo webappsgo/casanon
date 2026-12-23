@@ -14,9 +14,10 @@ import (
 )
 
 type backupAdminStub struct {
-	created  int
-	tested   BackupAdminTestRequest
-	restored BackupAdminRestoreRequest
+	created    int
+	tested     BackupAdminTestRequest
+	restored   BackupAdminRestoreRequest
+	restoreErr error
 }
 
 func (b *backupAdminStub) List(context.Context) ([]BackupAdminRecord, error) {
@@ -39,7 +40,31 @@ func (b *backupAdminStub) Test(_ context.Context, request BackupAdminTestRequest
 }
 func (b *backupAdminStub) Restore(_ context.Context, request BackupAdminRestoreRequest) (BackupAdminRestoreResult, error) {
 	b.restored = request
-	return BackupAdminRestoreResult{}, nil
+	return BackupAdminRestoreResult{}, b.restoreErr
+}
+
+func TestAdminBackupRestoreAPIRequiresVersionAcknowledgement(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	admin := createInviteAPITestAdmin(t, store, "backup-version-admin", "backup-version@example.test")
+	token, err := store.CreateAdminToken(ctx, admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stub := &backupAdminStub{restoreErr: &BackupVersionAcknowledgementError{Warnings: []string{"older archive"}, ArchiveVersion: "1.0.0"}}
+	handler := New(Options{Store: store, BackupAdmin: stub})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/server/administration/backup/restore", strings.NewReader(`{"backup_file":"backup.tar.gz","confirm":"RESTORE"}`))
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(response.Body.String(), `"field":"acknowledge_version"`) || !strings.Contains(response.Body.String(), `"warnings":["older archive"]`) {
+		t.Fatalf("version acknowledgement response = %d %s", response.Code, response.Body.String())
+	}
 }
 func (b *backupAdminStub) Settings(context.Context) (map[string]any, error) {
 	return map[string]any{"backup": map[string]any{"enabled": true}}, nil

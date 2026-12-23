@@ -21,6 +21,15 @@ import (
 
 var ErrBackupRestoreBusy = errors.New("backup restore could not stop writer before the shutdown timeout")
 
+type BackupVersionAcknowledgementError struct {
+	Warnings       []string
+	ArchiveVersion string
+}
+
+func (e *BackupVersionAcknowledgementError) Error() string {
+	return "acknowledge_version must exactly match the archive version"
+}
+
 // BackupAdminOperations is supplied by the application runtime. The server
 // owns HTTP authentication, validation, and response behavior; the runtime
 // owns backup storage, cryptography, configuration persistence, and restore.
@@ -55,8 +64,9 @@ type BackupAdminTestRequest struct {
 }
 
 type BackupAdminTestResult struct {
-	Passed  bool             `json:"passed"`
-	Results []map[string]any `json:"results"`
+	Passed   bool             `json:"passed"`
+	Results  []map[string]any `json:"results"`
+	Warnings []string         `json:"warnings,omitempty"`
 }
 
 type BackupAdminRestoreRequest struct {
@@ -64,6 +74,7 @@ type BackupAdminRestoreRequest struct {
 	Password                string `json:"password,omitempty"`
 	ScheduledBackupPassword string `json:"scheduled_backup_password,omitempty"`
 	Confirm                 string `json:"confirm"`
+	AcknowledgeVersion      string `json:"acknowledge_version,omitempty"`
 }
 
 type BackupAdminRestoreResult struct {
@@ -105,7 +116,9 @@ func (s *Server) adminBackupPage(w http.ResponseWriter, r *http.Request, admin s
 	for _, record := range records {
 		id := url.PathEscape(record.ID)
 		cipherState := t("admin.backup.unencrypted")
-		if record.Encrypted { cipherState = t("admin.backup.encrypted") }
+		if record.Encrypted {
+			cipherState = t("admin.backup.encrypted")
+		}
 		fmt.Fprintf(&b, `<tr><th scope="row">%s</th><td>%s</td><td>%s</td><td>%d %s</td><td>%s</td><td><form method="post" action="/server/%s/backup/test"><input type="hidden" name="csrf_token" value="%s"><input type="hidden" name="backup_file" value="%s"><button class="btn btn-secondary" type="submit">%s</button></form><form method="post" action="/server/%s/backup/%s/delete"><input type="hidden" name="csrf_token" value="%s"><label for="delete-confirm-%s">%s</label><input id="delete-confirm-%s" name="confirm" required><button class="btn btn-secondary" type="submit">%s</button></form></td></tr>`, html.EscapeString(record.Filename), html.EscapeString(record.Type), html.EscapeString(record.CreatedAt), record.Size, t("admin.backup.bytes"), cipherState, html.EscapeString(s.adminPath), html.EscapeString(csrf), html.EscapeString(record.Filename), t("admin.backup.verify"), html.EscapeString(s.adminPath), id, html.EscapeString(csrf), html.EscapeString(record.ID), t("admin.backup.confirm_delete"), html.EscapeString(record.ID), t("admin.backup.delete"))
 	}
 	b.WriteString(`</tbody></table></div></section><section class="section-card" aria-labelledby="backup-actions-title"><h2 id="backup-actions-title">` + t("admin.backup.create_verify") + `</h2><form class="stack" method="post" action="/server/` + html.EscapeString(s.adminPath) + `/backup"><input type="hidden" name="csrf_token" value="` + html.EscapeString(csrf) + `"><label for="create-password">` + t("admin.backup.password_optional") + `</label><input id="create-password" type="password" name="password" autocomplete="new-password"><button class="btn btn-primary" type="submit">` + t("admin.backup.create") + `</button></form><form class="stack" method="post" action="/server/` + html.EscapeString(s.adminPath) + `/backup/test"><input type="hidden" name="csrf_token" value="` + html.EscapeString(csrf) + `"><label for="backup-test-password">` + t("admin.backup.password_encrypted") + `</label><input id="backup-test-password" type="password" name="password" autocomplete="current-password"><button class="btn btn-secondary" type="submit">` + t("admin.backup.verify_restore_set") + `</button></form></section>`)
@@ -282,6 +295,11 @@ func (s *Server) adminBackupRestoreAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := ops.Restore(r.Context(), request)
 	if err != nil {
+		var acknowledgementErr *BackupVersionAcknowledgementError
+		if errors.As(err, &acknowledgementErr) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "VALIDATION_FAILED", "message": acknowledgementErr.Error(), "field": "acknowledge_version", "warnings": acknowledgementErr.Warnings})
+			return
+		}
 		if errors.Is(err, ErrBackupRestoreBusy) {
 			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "RESTORE_BUSY", "message": err.Error()})
 			return
@@ -399,7 +417,7 @@ func (s *Server) adminBackupRestorePage(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	request := BackupAdminRestoreRequest{BackupFile: r.FormValue("backup_file"), Password: r.FormValue("password"), ScheduledBackupPassword: r.FormValue("scheduled_backup_password"), Confirm: r.FormValue("confirm")}
+	request := BackupAdminRestoreRequest{BackupFile: r.FormValue("backup_file"), Password: r.FormValue("password"), ScheduledBackupPassword: r.FormValue("scheduled_backup_password"), Confirm: r.FormValue("confirm"), AcknowledgeVersion: r.FormValue("acknowledge_version")}
 	if err := validateRestoreRequest(request); err != nil {
 		http.Error(w, "Provide the backup filename, required passwords, and type RESTORE.", http.StatusBadRequest)
 		return
@@ -410,6 +428,17 @@ func (s *Server) adminBackupRestorePage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if _, err := ops.Restore(r.Context(), request); err != nil {
+		var acknowledgementErr *BackupVersionAcknowledgementError
+		if errors.As(err, &acknowledgementErr) {
+			var body strings.Builder
+			body.WriteString(`<header class="page-header"><h1 class="page-title">Confirm backup version</h1></header><section class="section-card" aria-labelledby="backup-version-warning"><h2 id="backup-version-warning">Backup version warning</h2><ul>`)
+			for _, warning := range acknowledgementErr.Warnings {
+				fmt.Fprintf(&body, `<li>%s</li>`, html.EscapeString(warning))
+			}
+			fmt.Fprintf(&body, `</ul><p>Enter the archive version shown below to acknowledge the warning. Re-enter archive and scheduled backup passwords if required.</p><form class="stack" method="post" action="/server/%s/backup/restore"><input type="hidden" name="csrf_token" value="%s"><input type="hidden" name="backup_file" value="%s"><input type="hidden" name="confirm" value="RESTORE"><label for="acknowledge-version">Archive version</label><input id="acknowledge-version" name="acknowledge_version" value="%s" required><label for="restore-password">Archive password</label><input id="restore-password" type="password" name="password" autocomplete="current-password"><label for="restore-scheduled-password">New scheduled backup password</label><input id="restore-scheduled-password" type="password" name="scheduled_backup_password" autocomplete="new-password"><button class="btn btn-primary" type="submit">Restore</button></form></section>`, html.EscapeString(s.adminPath), html.EscapeString(adminCSRFValue(r)), html.EscapeString(request.BackupFile), html.EscapeString(acknowledgementErr.ArchiveVersion))
+			s.renderAdminPage(w, r, admin, AdminPageData{Title: "Confirm backup version", Content: template.HTML(body.String())})
+			return
+		}
 		if errors.Is(err, ErrBackupRestoreBusy) {
 			http.Error(w, err.Error(), http.StatusConflict)
 			return

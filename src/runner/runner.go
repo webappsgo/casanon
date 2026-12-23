@@ -42,6 +42,9 @@ func Run(args []string, info config.BuildInfo) int {
 		cfg.OperatorToken = ""
 		return cfg.ExitCode
 	}
+	if cfg.Maintenance == "restore" {
+		return app.RestoreCommand(cfg, cfg.MaintenanceFile, cfg.Confirm, os.Stdin, os.Stdout, os.Stderr)
+	}
 	if cfg.Update != "" {
 		return app.UpdateCommand(cfg, os.Stdout, os.Stderr)
 	}

@@ -1,10 +1,13 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"html/template"
+	"log/slog"
 	"net/http"
 	"net/mail"
 	"regexp"
@@ -483,6 +486,68 @@ func (s *Server) adminSSLAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	updated := nestedSettings(mergeSettings(previous, values))
 	writeJSON(w, status, map[string]any{"ok": true, "data": map[string]any{"saved": true, "restart_required": restartRequired, "settings": map[string]any{"ssl": updated["ssl"]}}})
+}
+
+func (s *Server) adminSSLRenewAPI(w http.ResponseWriter, r *http.Request) {
+	admin, ok := s.adminForAPIToken(w, r)
+	if !ok {
+		return
+	}
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", http.MethodPost)
+		writeJSON(w, http.StatusMethodNotAllowed, apiError("METHOD_NOT_ALLOWED", "Use POST."))
+		return
+	}
+	source := s.options.CertificateSource
+	if source != "app" || s.options.RenewCertificate == nil {
+		if source == "" {
+			source = "none"
+		}
+		writeJSON(w, http.StatusConflict, apiError("CONFLICT", "The app cannot renew the "+source+" certificate."))
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	expiresAt, err := s.options.RenewCertificate(ctx)
+	if err != nil {
+		const errorClass = "ACME_RENEWAL_FAILED"
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": map[string]any{"code": "RENEWAL_FAILED", "message": "Certificate renewal timed out.", "class": "TIMEOUT"}})
+		} else {
+			writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": map[string]any{"code": "RENEWAL_FAILED", "message": "Certificate renewal failed.", "class": errorClass}})
+		}
+		if s.store != nil {
+			_ = s.store.RecordSecurityEvent(context.Background(), "ssl.renewal_failed", fmt.Sprint(admin.ID), clientIP(r), "{\"class\":\""+errorClass+"\"}")
+			s.notifyCertificateRenewal(context.Background(), "ssl_renewal_failed", "Certificate renewal failed", "The managed TLS certificate could not be renewed.")
+		}
+		return
+	}
+	if expiresAt.IsZero() {
+		writeJSON(w, http.StatusBadGateway, apiError("RENEWAL_FAILED", "Renewal completed without a valid certificate expiry."))
+		return
+	}
+	if s.store != nil {
+		if err := s.store.RecordSecurityEvent(r.Context(), "ssl.renewed", fmt.Sprint(admin.ID), clientIP(r), "{}"); err != nil {
+			slog.Error("record certificate renewal event", "error", err)
+		}
+		s.notifyCertificateRenewal(r.Context(), "ssl_renewed", "Certificate renewed", "The managed TLS certificate was renewed successfully.")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]any{"renewed": true, "expires_at": expiresAt.UTC().Format(time.RFC3339)}})
+}
+
+func (s *Server) notifyCertificateRenewal(ctx context.Context, event, title, message string) {
+	admins, err := s.store.EnabledAdmins(ctx)
+	if err != nil {
+		slog.Error("list administrators for certificate renewal notification", "event", event, "error", err)
+		return
+	}
+	for _, admin := range admins {
+		if err := s.createAdminNotificationForAdmin(ctx, storage.Admin{ID: admin.ID, Username: admin.Username, Role: admin.Role}, event, storage.AdminNotification{
+			Type: map[string]string{"ssl_renewal_failed": "error", "ssl_renewed": "success"}[event], Title: title, Message: message, Link: "/server/" + s.adminPath + "/ssl",
+		}); err != nil {
+			slog.Error("create certificate renewal notification", "event", event, "admin_id", admin.ID, "error", err)
+		}
+	}
 }
 
 func mergeSettings(current, updates map[string]any) map[string]any {

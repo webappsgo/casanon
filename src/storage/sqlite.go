@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -825,9 +826,10 @@ func ensureRemoteAppSecretsSchema(ctx context.Context, driverName string, db *sq
 	}
 	if columns["key"] {
 		legacyKey := `"key"`
-		if driverName == "mysql" {
+		switch driverName {
+		case "mysql":
 			legacyKey = "`key`"
-		} else if driverName == "mssql" {
+		case "mssql":
 			legacyKey = "[key]"
 		}
 		if _, err := db.ExecContext(ctx, `UPDATE srv_app_secrets SET name = `+legacyKey+` WHERE name IS NULL OR name = ''`); err != nil {
@@ -1797,13 +1799,24 @@ func (s *Store) CreateAdminLoginToken(ctx context.Context, adminID int64, now ti
 	hash := sha256.Sum256([]byte(token))
 	now = now.UTC().Truncate(time.Second)
 	expiresAt := now.Add(24 * time.Hour)
-	result, err := s.dbHandles().usersWrite.ExecContext(ctx, `INSERT INTO tokens (owner_type, owner_id, name, token_hash, token_prefix, token_last4, scope, expires_at, created_at) VALUES ('admin', ?, ?, ?, ?, ?, 'global', ?, ?)`, adminID, name, hex.EncodeToString(hash[:]), token[:8], token[len(token)-4:], expiresAt.Unix(), now.Unix())
+	tx, err := s.dbHandles().usersWrite.BeginTx(ctx, nil)
+	if err != nil {
+		return "", AdminToken{}, fmt.Errorf("begin administrator login transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := updateAdminLoginTx(ctx, tx, adminID, now); err != nil {
+		return "", AdminToken{}, err
+	}
+	result, err := tx.ExecContext(ctx, `INSERT INTO tokens (owner_type, owner_id, name, token_hash, token_prefix, token_last4, scope, expires_at, created_at) VALUES ('admin', ?, ?, ?, ?, ?, 'global', ?, ?)`, adminID, name, hex.EncodeToString(hash[:]), token[:8], token[len(token)-4:], expiresAt.Unix(), now.Unix())
 	if err != nil {
 		return "", AdminToken{}, fmt.Errorf("create administrator login token: %w", err)
 	}
 	id, err := result.LastInsertId()
 	if err != nil {
 		return "", AdminToken{}, fmt.Errorf("read administrator login token id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return "", AdminToken{}, fmt.Errorf("commit administrator login transaction: %w", err)
 	}
 	return token, AdminToken{ID: id, Name: name, Scope: "global", TokenPrefix: token[:8], TokenLast4: token[len(token)-4:], ExpiresAt: &expiresAt, CreatedAt: now, Login: true}, nil
 }
@@ -2088,12 +2101,32 @@ func (s *Store) RecordPasswordResetEvent(ctx context.Context, action, actorIP, a
 
 // RecordSystemEvent stores an application lifecycle event in the operations log.
 func (s *Store) RecordSystemEvent(ctx context.Context, action, details string) error {
-	if !(strings.HasPrefix(action, "server.") || strings.HasPrefix(action, "db.")) || strings.ContainsAny(action, "\r\n\x00") {
+	if (!strings.HasPrefix(action, "server.") && !strings.HasPrefix(action, "db.")) || strings.ContainsAny(action, "\r\n\x00") {
 		return errors.New("invalid system audit action")
 	}
 	_, err := s.dbHandles().serverWrite.ExecContext(ctx, `INSERT INTO audit_log (category, action, actor_type, actor_id, actor_ip, details) VALUES ('operations', ?, 'system', 'system', '', ?)`, action, details)
 	if err != nil {
 		return fmt.Errorf("record system audit event %s: %w", action, err)
+	}
+	return nil
+}
+
+// RecordConfigUpdatedEvent writes a system-owned configuration change audit record.
+func (s *Store) RecordConfigUpdatedEvent(ctx context.Context, keys []string) error {
+	if len(keys) == 0 {
+		return errors.New("configuration update keys are required")
+	}
+	orderedKeys := append([]string(nil), keys...)
+	sort.Strings(orderedKeys)
+	for _, key := range orderedKeys {
+		if key == "" || strings.ContainsAny(key, ",\r\n\x00") {
+			return errors.New("configuration update key is invalid")
+		}
+	}
+	details := strings.Join(orderedKeys, ",")
+	_, err := s.dbHandles().serverWrite.ExecContext(ctx, `INSERT INTO audit_log (category, action, actor_type, actor_id, details) VALUES ('configuration', 'config.updated', 'system', 'system', ?)`, details)
+	if err != nil {
+		return fmt.Errorf("record configuration update event: %w", err)
 	}
 	return nil
 }
@@ -2190,19 +2223,33 @@ func randomBase62(size int) (string, error) {
 }
 
 func (s *Store) UpdateLastLogin(ctx context.Context, adminID int64) error {
-	now := time.Now().Unix()
 	tx, err := s.dbHandles().usersWrite.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, `DELETE FROM account_login_failures WHERE admin_id = ?`, adminID); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE admins SET last_login = ?, failed_attempts = 0, failed_window_start = 0, locked_until = NULL, updated_at = ? WHERE id = ?`, now, now, adminID); err != nil {
+	if err := updateAdminLoginTx(ctx, tx, adminID, time.Now().UTC()); err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func updateAdminLoginTx(ctx context.Context, tx *sql.Tx, adminID int64, now time.Time) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM account_login_failures WHERE admin_id = ?`, adminID); err != nil {
+		return fmt.Errorf("reset administrator login failures: %w", err)
+	}
+	result, err := tx.ExecContext(ctx, `UPDATE admins SET last_login = ?, failed_attempts = 0, failed_window_start = 0, locked_until = NULL, updated_at = ? WHERE id = ? AND enabled = 1`, now.UTC().Unix(), now.UTC().Unix(), adminID)
+	if err != nil {
+		return fmt.Errorf("update administrator login state: %w", err)
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("read administrator login update count: %w", err)
+	}
+	if changed != 1 {
+		return errors.New("administrator login state was not updated")
+	}
+	return nil
 }
 
 func (s *Store) RecordLoginFailure(ctx context.Context, username string) (bool, error) {

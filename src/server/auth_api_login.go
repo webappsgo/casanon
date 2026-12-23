@@ -124,16 +124,12 @@ func (s *Server) loginAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, apiEnvelope[apiLoginData]{OK: true, Data: apiLoginData{Requires2FA: true, PartialToken: partialToken}})
 		return
 	}
-	s.recordAdminLoginNotification(r, admin, "password", boolPointer(false))
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, apiError("AUTH_UNAVAILABLE", "Authentication is unavailable."))
-		return
-	}
 	token, metadata, err := s.store.CreateAdminLoginToken(r.Context(), admin.ID, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, apiError("LOGIN_TOKEN_UNAVAILABLE", "A login token could not be issued."))
 		return
 	}
+	s.recordAdminLoginNotification(r, admin, "password", boolPointer(false))
 	s.recordAdminTokenAudit(r, admin, "token.created", metadata)
 	writeJSON(w, http.StatusOK, apiEnvelope[apiLoginData]{OK: true, Data: apiLoginData{Token: token}})
 }
@@ -181,16 +177,12 @@ func (s *Server) loginTwoFactorAPI(w http.ResponseWriter, r *http.Request) {
 	if input.RecoveryKey != "" {
 		authMethod = "recovery_key"
 	}
-	s.recordAdminLoginNotification(r, admin, authMethod, boolPointer(true))
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, apiError("AUTH_UNAVAILABLE", "Authentication is unavailable."))
-		return
-	}
 	token, metadata, err := s.store.CreateAdminLoginToken(r.Context(), admin.ID, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, apiError("LOGIN_TOKEN_UNAVAILABLE", "A login token could not be issued."))
 		return
 	}
+	s.recordAdminLoginNotification(r, admin, authMethod, boolPointer(true))
 	s.recordAdminTokenAudit(r, admin, "token.created", metadata)
 	writeJSON(w, http.StatusOK, apiEnvelope[apiLoginData]{OK: true, Data: apiLoginData{Token: token}})
 }
@@ -232,16 +224,12 @@ func (s *Server) loginRecoveryAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, apiError("AUTH_UNAVAILABLE", "Authentication is unavailable."))
 		return
 	}
-	s.recordAdminLoginNotification(r, admin, "recovery_key", boolPointer(true))
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, apiError("AUTH_UNAVAILABLE", "Authentication is unavailable."))
-		return
-	}
 	token, metadata, err := s.store.CreateAdminLoginToken(r.Context(), admin.ID, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, apiError("LOGIN_TOKEN_UNAVAILABLE", "A login token could not be issued."))
 		return
 	}
+	s.recordAdminLoginNotification(r, admin, "recovery_key", boolPointer(true))
 	s.recordAdminTokenAudit(r, admin, "token.created", metadata)
 	s.recordMFAAudit(r, admin, "admin.recovery_key_used")
 	s.notifyAdminRecoveryKeyUsed(r, admin, remaining)

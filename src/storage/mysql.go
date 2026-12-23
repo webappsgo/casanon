@@ -486,7 +486,6 @@ func mysqlRewriteConflict(query string, arguments []driver.NamedValue) (string, 
 		return mysqlConflictSQL(query), arguments, nil
 	}
 	prefix := query[:match[0]]
-	conflictColumns := strings.TrimSpace(query[match[2]:match[3]])
 	assignmentsText := strings.TrimSpace(query[match[4]:match[5]])
 	condition := ""
 	if match[6] >= 0 {
@@ -531,9 +530,6 @@ func mysqlRewriteConflict(query string, arguments []driver.NamedValue) (string, 
 		rewrittenArguments[index].Ordinal = index + 1
 	}
 	conflict := "ON DUPLICATE KEY UPDATE " + strings.Join(rewritten, ", ")
-	if conflictColumns == "" {
-		conflictColumns = "id"
-	}
 	return query[:match[0]] + conflict + strings.TrimSpace(query[match[1]:]), rewrittenArguments, nil
 }
 

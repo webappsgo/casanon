@@ -303,3 +303,13 @@ func TestAtomicACMEFileFailureDoesNotLeaveTemporaryFile(t *testing.T) {
 		t.Fatalf("failed atomic write left temporary entries: %#v", entries)
 	}
 }
+
+func TestACMERenewalRequiresConfiguredDomains(t *testing.T) {
+	manager := &ACME{config: ACMEConfig{ConfigDir: t.TempDir(), Challenge: "http-01"}}
+	if err := manager.IssueOrRenew(context.Background()); err == nil || !strings.Contains(err.Error(), "domains are empty") {
+		t.Fatalf("IssueOrRenew() error = %v, want missing domains", err)
+	}
+	if err := manager.ForceRenew(context.Background()); err == nil || !strings.Contains(err.Error(), "domains are empty") {
+		t.Fatalf("ForceRenew() error = %v, want missing domains", err)
+	}
+}

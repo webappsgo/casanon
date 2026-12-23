@@ -3,7 +3,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # @@Author           :  Jason Hempstead
 # @@Contact          :  git-admin@casjaysdev.pro
-##@Version           :  202612180936-git
+##@Version           :  202612221850-git
 # @@License          :  MIT
 # @@ReadME           :  docs/development.md
 # @@Copyright        :  Copyright: (c) 2026 Jason Hempstead, Casjays Developments
@@ -24,7 +24,7 @@
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 APPNAME="${0##*/}"
 # shellcheck disable=SC2034
-VERSION="202612180936-git"
+VERSION="202612221850-git"
 # shellcheck disable=SC2034
 RUN_USER="${SUDO_USER:-${USER:-root}}"
 # shellcheck disable=SC2034
@@ -43,6 +43,7 @@ project_tmp_dir=${PROJECT_TMP_DIR:-${tmp_root}/${project_org}/${internal_name}}
 go_cache=${GO_CACHE:-${project_tmp_dir}/go/mod}
 go_build=${GO_BUILD:-${project_tmp_dir}/go/build}
 binary_dir=${project_tmp_dir}/go/bin
+test_run_root=${project_tmp_dir}/runs
 container_name="${project_name}-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
 
 if ! command -v docker >/dev/null 2>&1; then
@@ -50,7 +51,8 @@ if ! command -v docker >/dev/null 2>&1; then
   exit 69
 fi
 
-mkdir -p -- "${go_cache}" "${go_build}" "${binary_dir}"
+mkdir -p -- "${go_cache}" "${go_build}" "${binary_dir}" "${test_run_root}"
+chmod 755 -- "${test_run_root}"
 # The quoted command body expands variables inside the toolchain container.
 # shellcheck disable=SC2016
 timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
@@ -95,14 +97,16 @@ timeout -k 30 "${DOCKER_TIMEOUT:-3600}" docker run --rm --no-healthcheck \
   --name "${project_name}-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')" \
   --memory="${DOCKER_MEM:-8g}" --cpus="${DOCKER_CPUS:-2}" \
   --cpu-shares="${DOCKER_CPU_SHARES:-256}" \
-  -v "${binary_dir}:/artifacts:ro" -e PROJECT_NAME="${project_name}" \
+  -v "${binary_dir}:/artifacts:ro" \
+  -v "${test_run_root}:/tmp/${project_org}/${internal_name}/runs" \
+  -e PROJECT_NAME="${project_name}" \
   -e PROJECT_ORG="${project_org}" -e INTERNAL_NAME="${internal_name}" \
   -e I2P_WAIT="${I2P_WAIT:-600}" -e TOR_WAIT="${TOR_WAIT:-300}" \
   -e REQUIRE_OVERLAY="${REQUIRE_OVERLAY:-0}" -e TMPDIR=/tmp \
   alpine:latest sh -c '
 set -e
 apk add --no-cache curl jq tor i2pd >/dev/null
-RUN_ROOT="${TMPDIR:-$HOME/.local/tmp}/$PROJECT_ORG/$INTERNAL_NAME/runs"
+RUN_ROOT="${TMPDIR:-/tmp}/$PROJECT_ORG/$INTERNAL_NAME/runs"
 mkdir -p "$RUN_ROOT"
 RUN_DIR=$(mktemp -d "$RUN_ROOT/casanon-XXXXXX")
 chmod 711 "$RUN_DIR"
@@ -155,8 +159,16 @@ __casanon_docker_stop_server() {
   fi
 }
 __casanon_docker_cleanup() {
-  __casanon_docker_stop_server || true
-  rm -r -- "$RUN_DIR"
+  local exit_status=$?
+  if ! __casanon_docker_stop_server; then
+    exit_status=1
+  fi
+  if [ "$exit_status" -eq 0 ]; then
+    rm -r -- "$RUN_DIR"
+  else
+    printf "Integration test failed; server logs retained at %s\n" "$RUN_DIR" >&2
+  fi
+  return "$exit_status"
 }
 trap __casanon_docker_cleanup EXIT INT TERM
 

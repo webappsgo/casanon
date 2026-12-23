@@ -10,7 +10,11 @@ func TestRandomLoopbackListenerBindsToLocalhost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer listener.Close()
+	defer func() {
+		if err := listener.Close(); err != nil {
+			t.Errorf("close listener: %v", err)
+		}
+	}()
 	address, ok := listener.Addr().(*net.TCPAddr)
 	if !ok || !address.IP.IsLoopback() || address.Port < 64000 || address.Port > 64999 {
 		t.Fatalf("Tor backend listener address = %v", listener.Addr())

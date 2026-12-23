@@ -191,7 +191,7 @@ func (c *postgresConn) ExecContext(ctx context.Context, query string, arguments 
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
+		defer func() { _ = rows.Close() }()
 		values := make([]driver.Value, len(rows.Columns()))
 		if err := rows.Next(values); err != nil {
 			if errors.Is(err, io.EOF) {

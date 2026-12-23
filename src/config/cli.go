@@ -100,6 +100,8 @@ type ServerConfig struct {
 	Service                      string
 	CommandHelp                  string
 	Maintenance                  string
+	MaintenanceFile              string
+	Confirm                      string
 	Update                       string
 	UpdateBranch                 string
 	UpdateAutoInstall            bool
@@ -275,6 +277,7 @@ func Load(args []string, info BuildInfo) (ServerConfig, error) {
 	fs.StringVar(&cfg.ShellCommand, "shell", "", "Shell integration command")
 	fs.StringVar(&cfg.Service, "service", "", "Service management command")
 	fs.StringVar(&cfg.Maintenance, "maintenance", "", "Maintenance command")
+	fs.StringVar(&cfg.Confirm, "confirm", "", "Typed confirmation for a sensitive command")
 	args = normalizeUpdateArgs(args)
 	fs.StringVar(&cfg.Update, "update", "", "Update command")
 	fs.BoolVar(&cfg.Daemon, "daemon", false, "Run as a background daemon")
@@ -283,7 +286,11 @@ func Load(args []string, info BuildInfo) (ServerConfig, error) {
 	if err := fs.Parse(args); err != nil {
 		return cfg, fmt.Errorf("%w: %v", ErrUsage, err)
 	}
-	if fs.NArg() != 0 {
+	if cfg.Maintenance == "restore" && fs.NArg() <= 1 {
+		if fs.NArg() == 1 {
+			cfg.MaintenanceFile = fs.Arg(0)
+		}
+	} else if fs.NArg() != 0 {
 		return cfg, fmt.Errorf("%w: unexpected argument %q", ErrUsage, fs.Arg(0))
 	}
 	if cfg.ShowHelp {

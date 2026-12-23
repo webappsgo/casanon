@@ -26,6 +26,10 @@ func ReadLetsEncryptDNSCredentials(configDir string) (map[string]string, error) 
 	changed := false
 	var key []byte
 	for name, raw := range credentials {
+		if name == "DNSUPDATE_TSIG_FILE" {
+			changed = true
+			continue
+		}
 		if !dnsCredentialNamePattern.MatchString(name) {
 			return nil, fmt.Errorf("DNS credential variable %q is invalid", name)
 		}
@@ -78,6 +82,9 @@ func SaveLetsEncryptDNSCredentials(configDir string, credentials map[string]stri
 	}
 	encoded := make(map[string]string, len(credentials))
 	for name, value := range credentials {
+		if name == "DNSUPDATE_TSIG_FILE" {
+			continue
+		}
 		if !dnsCredentialNamePattern.MatchString(name) || strings.ContainsRune(value, '\x00') {
 			return fmt.Errorf("DNS credential variable %q is invalid", name)
 		}
@@ -133,6 +140,9 @@ func migrateLetsEncryptDNSCredentials(configDir string, merged map[string]any) e
 		return errors.New("ssl.letsencrypt.dns_credentials must be a flat map")
 	}
 	for name, rawValue := range provided {
+		if name == "DNSUPDATE_TSIG_FILE" {
+			continue
+		}
 		value, valid := rawValue.(string)
 		if !valid || !dnsCredentialNamePattern.MatchString(name) || strings.ContainsRune(value, '\x00') {
 			return fmt.Errorf("DNS credential variable %q is invalid", name)
@@ -147,7 +157,13 @@ func migrateLetsEncryptDNSCredentials(configDir string, merged map[string]any) e
 	if err := removeDNSCredentialsFromConfig(configDir); err != nil {
 		return err
 	}
-	delete(letsencrypt, "dns_credentials")
+	if credentialsNode, ok := letsencrypt["dns_credentials"].(map[string]any); ok {
+		if _, configured := credentialsNode["DNSUPDATE_TSIG_FILE"]; configured {
+			letsencrypt["dns_credentials"] = map[string]any{"DNSUPDATE_TSIG_FILE": credentialsNode["DNSUPDATE_TSIG_FILE"]}
+		} else {
+			delete(letsencrypt, "dns_credentials")
+		}
+	}
 	return nil
 }
 
@@ -190,7 +206,15 @@ func removeDNSCredentialsFromConfig(configDir string) error {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("configuration source %s is a symlink and cannot be migrated safely", filepath.Base(path))
 		}
-		removeMappingKey(letsencrypt, "dns_credentials")
+		credentials := mappingValue(letsencrypt, "dns_credentials")
+		for key := range mappingKeys(credentials) {
+			if key != "DNSUPDATE_TSIG_FILE" {
+				removeMappingKey(credentials, key)
+			}
+		}
+		if len(credentials.Content) == 0 {
+			removeMappingKey(letsencrypt, "dns_credentials")
+		}
 		if err := writeYAMLNode(path, &document); err != nil {
 			return fmt.Errorf("remove plaintext DNS credentials from %s: %w", filepath.Base(path), err)
 		}

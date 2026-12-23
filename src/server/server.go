@@ -50,7 +50,7 @@ const requestIDContextKey requestContextKey = "request_id"
 type Options struct {
 	Updates                        UpdateOperations
 	BackupAdmin                    BackupAdminOperations
-	BackupRestoreStatus             func(context.Context) (map[string]any, error)
+	BackupRestoreStatus            func(context.Context) (map[string]any, error)
 	MetricsEnabled                 bool
 	MetricsRootEnabled             bool
 	MetricsAllowUnauthenticated    bool
@@ -71,6 +71,7 @@ type Options struct {
 	TLSListenerEnabled             bool
 	CertificateSource              string
 	CertificateExpiresAt           time.Time
+	RenewCertificate               func(context.Context) (time.Time, error)
 	SOCKSListenerAddress           string
 	SOCKSListenerEnabled           bool
 	SOCKSListenerPort              string
@@ -232,54 +233,54 @@ func externalAuthMountConditions(manager *auth.ProviderManager) map[string]bool 
 }
 
 type Server struct {
-	options              Options
-	mux                  *http.ServeMux
-	handler              http.Handler
-	registry             *RouteRegistry
-	requestsTotal        atomic.Int64
-	active               atomic.Int64
-	loginLimiter         *loginLimiter
-	csrfSecret           []byte
-	csrfSecretMu         sync.RWMutex
-	cookieSigningSecret  []byte
-	csrfPreviousSecret   []byte
-	csrfPreviousUntil    time.Time
-	configDir            string
-	adminPath            string
-	store                *storage.Store
-	proxyTrust           *proxyTrust
-	urlResolver          *urlResolverState
-	operatorTokenMu      sync.RWMutex
-	operatorTokenHash    [32]byte
-	operatorTokenLast4   string
-	operatorTokenInvalid atomic.Bool
-	settingsMu           sync.RWMutex
-	operatorContentWarns sync.Map
-	allowlistRefreshMu   sync.Mutex
-	allowlistRefreshAt   atomic.Int64
-	geoipPolicyMu        sync.RWMutex
-	geoipPolicy          geoip.Policy
-	allowlistLookup      *allowlist.Lookup
-	blocklistCatalog     *BlocklistCatalog
-	ipBlockCache         *ipBlockCache
-	rootHealthzEnabled   atomic.Bool
-	metrics              *metricsState
-	installationSecret   []byte
-	pgpRecoveryErr       error
-	contact              *contactState
-	externalAuth         *auth.ProviderManager
-	externalAuthBaseURL  string
-	externalPendingMu    sync.Mutex
-	externalPending      map[[32]byte]pendingExternalLogin
-	healthSnapshotMu     sync.RWMutex
-	healthSnapshot       healthResponse
-	healthSnapshotAt     time.Time
-	healthChecks         *healthCheckRegistry
-	maintenanceMu        sync.Mutex
-	maintenanceState     maintenanceState
-	restoreMaintenance   atomic.Bool
-	restoreGateMu         sync.Mutex
-	restoreRequests       int
+	options                Options
+	mux                    *http.ServeMux
+	handler                http.Handler
+	registry               *RouteRegistry
+	requestsTotal          atomic.Int64
+	active                 atomic.Int64
+	loginLimiter           *loginLimiter
+	csrfSecret             []byte
+	csrfSecretMu           sync.RWMutex
+	cookieSigningSecret    []byte
+	csrfPreviousSecret     []byte
+	csrfPreviousUntil      time.Time
+	configDir              string
+	adminPath              string
+	store                  *storage.Store
+	proxyTrust             *proxyTrust
+	urlResolver            *urlResolverState
+	operatorTokenMu        sync.RWMutex
+	operatorTokenHash      [32]byte
+	operatorTokenLast4     string
+	operatorTokenInvalid   atomic.Bool
+	settingsMu             sync.RWMutex
+	operatorContentWarns   sync.Map
+	allowlistRefreshMu     sync.Mutex
+	allowlistRefreshAt     atomic.Int64
+	geoipPolicyMu          sync.RWMutex
+	geoipPolicy            geoip.Policy
+	allowlistLookup        *allowlist.Lookup
+	blocklistCatalog       *BlocklistCatalog
+	ipBlockCache           *ipBlockCache
+	rootHealthzEnabled     atomic.Bool
+	metrics                *metricsState
+	installationSecret     []byte
+	pgpRecoveryErr         error
+	contact                *contactState
+	externalAuth           *auth.ProviderManager
+	externalAuthBaseURL    string
+	externalPendingMu      sync.Mutex
+	externalPending        map[[32]byte]pendingExternalLogin
+	healthSnapshotMu       sync.RWMutex
+	healthSnapshot         healthResponse
+	healthSnapshotAt       time.Time
+	healthChecks           *healthCheckRegistry
+	maintenanceMu          sync.Mutex
+	maintenanceState       maintenanceState
+	restoreMaintenance     atomic.Bool
+	restoreGateMu          sync.Mutex
+	restoreRequests        int
 	restoreRequestsChanged chan struct{}
 }
 
@@ -329,9 +330,9 @@ type clusterInfo struct {
 
 type features struct {
 	Tor      torFeature      `json:"tor"`
-	I2P      i2pFeature     `json:"i2p"`
-	GeoIP    string         `json:"geoip"`
-	Cache    cacheFeature   `json:"cache"`
+	I2P      i2pFeature      `json:"i2p"`
+	GeoIP    string          `json:"geoip"`
+	Cache    cacheFeature    `json:"cache"`
 	Database databaseFeature `json:"database"`
 }
 
@@ -1385,7 +1386,7 @@ func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-		content.Sections[6].Paragraphs = []string{"Retention: " + fmt.Sprint(settings["privacy.retention.period"])}
+	content.Sections[6].Paragraphs = []string{"Retention: " + fmt.Sprint(settings["privacy.retention.period"])}
 	if available, _ := settings["privacy.retention.export_available"].(bool); available {
 		content.Sections[6].Paragraphs = append(content.Sections[6].Paragraphs, "Data export is available by contacting the gateway operator.")
 	}

@@ -3,6 +3,7 @@ package logging
 import (
 	"bytes"
 	"context"
+	"log"
 	"log/slog"
 	"strings"
 	"testing"
@@ -18,5 +19,18 @@ func TestSynchronizedHandlerDelegatesRecordsAndAttributes(t *testing.T) {
 	}
 	if !handler.Enabled(context.Background(), slog.LevelInfo) || handler.Enabled(context.Background(), slog.LevelDebug) {
 		t.Fatal("Enabled() did not delegate the configured log level")
+	}
+}
+
+func TestSynchronizedConsoleHandlerSupportsLegacyAndStructuredLogs(t *testing.T) {
+	previous := slog.Default()
+	defer slog.SetDefault(previous)
+	var output bytes.Buffer
+	slog.SetDefault(slog.New(SynchronizedHandler{Handler: slog.NewTextHandler(&output, nil)}))
+
+	log.Print("legacy record")
+	slog.Info("structured record")
+	if got := output.String(); !strings.Contains(got, `msg="legacy record"`) || !strings.Contains(got, `msg="structured record"`) {
+		t.Fatalf("combined log output = %q", got)
 	}
 }

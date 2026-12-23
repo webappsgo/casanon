@@ -200,7 +200,7 @@ func writeBackupRestoreOperation(dataDir, state, failure string, updated time.Ti
 		return err
 	}
 	name := temporary.Name()
-	defer os.Remove(name)
+	defer func() { _ = os.Remove(name) }()
 	if err := temporary.Chmod(0600); err != nil {
 		_ = temporary.Close()
 		return err
@@ -223,8 +223,12 @@ func writeBackupRestoreOperation(dataDir, state, failure string, updated time.Ti
 	if err != nil {
 		return err
 	}
-	defer directory.Close()
-	return directory.Sync()
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	if syncErr != nil {
+		return syncErr
+	}
+	return closeErr
 }
 
 func readBackupRestoreOperation(dataDir string) (map[string]any, error) {

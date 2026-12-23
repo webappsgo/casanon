@@ -401,15 +401,15 @@ func (s *Server) createExternalAdminSession(w http.ResponseWriter, r *http.Reque
 		http.Error(w, "Unable to start the session.", http.StatusInternalServerError)
 		return
 	}
+	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
+		http.Error(w, "Unable to start the session.", http.StatusInternalServerError)
+		return
+	}
 	if err := s.store.CreateSessionWithOIDCIdentity(r.Context(), admin, session, clientIP(r), r.UserAgent(), family, source, idpSID, idpSub, encryptedRefreshToken); err != nil {
 		http.Error(w, "Unable to start the session.", http.StatusInternalServerError)
 		return
 	}
 	s.recordAdminLoginNotification(r, admin, family, mfaUsed)
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		http.Error(w, "Unable to start the session.", http.StatusInternalServerError)
-		return
-	}
 	s.recordExternalLoginEvent(r, admin, "auth.external_admin.login", source)
 	if err := setCSRFToken(s.csrfSecretSnapshot(), w, r); err != nil {
 		http.Error(w, "Unable to start the session.", http.StatusInternalServerError)

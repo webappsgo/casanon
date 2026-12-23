@@ -195,7 +195,11 @@ func TestRunServesHTTPSWithConfiguredCertificate(t *testing.T) {
 			if dialErr != nil {
 				t.Fatalf("TLS dial: %v", dialErr)
 			}
-			defer connection.Close()
+			defer func() {
+				if err := connection.Close(); err != nil {
+					t.Errorf("close connection: %v", err)
+				}
+			}()
 			if got := connection.ConnectionState().CurveID; got != test.want {
 				t.Fatalf("negotiated TLS group = %v, want %v", got, test.want)
 			}

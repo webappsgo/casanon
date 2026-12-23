@@ -1376,3 +1376,44 @@ func TestDefaultPathsDistinguishApplicationAndSystemContainers(t *testing.T) {
 		t.Fatalf("system container received application container paths: %+v", systemPaths)
 	}
 }
+
+func TestMaintenanceRestoreAcceptsOptionalArchiveAndConfirmation(t *testing.T) {
+	configDir := t.TempDir()
+	for _, test := range []struct {
+		name        string
+		args        []string
+		wantFile    string
+		wantConfirm string
+		wantError   bool
+	}{
+		{
+			name:        "newest full backup",
+			args:        []string{"--config", configDir, "--maintenance", "restore", "--confirm", "RESTORE"},
+			wantConfirm: "RESTORE",
+		},
+		{
+			name:        "named archive",
+			args:        []string{"--config", configDir, "--maintenance", "restore", "--confirm", "RESTORE", "backup.tar.gz"},
+			wantFile:    "backup.tar.gz",
+			wantConfirm: "RESTORE",
+		},
+		{
+			name:      "multiple archive arguments",
+			args:      []string{"--config", configDir, "--maintenance", "restore", "one.tar.gz", "two.tar.gz"},
+			wantError: true,
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			cfg, err := Load(test.args, BuildInfo{})
+			if (err != nil) != test.wantError {
+				t.Fatalf("Load() error = %v, wantError %t", err, test.wantError)
+			}
+			if err != nil {
+				return
+			}
+			if cfg.Maintenance != "restore" || cfg.MaintenanceFile != test.wantFile || cfg.Confirm != test.wantConfirm {
+				t.Fatalf("restore command fields = (%q, %q, %q), want (restore, %q, %q)", cfg.Maintenance, cfg.MaintenanceFile, cfg.Confirm, test.wantFile, test.wantConfirm)
+			}
+		})
+	}
+}

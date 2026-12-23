@@ -69,10 +69,11 @@ func (u *acmeUser) GetPrivateKey() crypto.Signer           { return u.privateKey
 func (u *acmeUser) GetRegistration() *acme.ExtendedAccount { return u.registration }
 
 type ACME struct {
-	config ACMEConfig
-	mu     sync.RWMutex
-	http   map[string]string
-	tls    map[string]*tls.Certificate
+	config  ACMEConfig
+	renewMu sync.Mutex
+	mu      sync.RWMutex
+	http    map[string]string
+	tls     map[string]*tls.Certificate
 }
 
 func DNSProviderNames() []string {
@@ -162,6 +163,16 @@ func (a *ACME) TLSConfig(base *tls.Config) *tls.Config {
 }
 
 func (a *ACME) IssueOrRenew(ctx context.Context) error {
+	return a.issueOrRenew(ctx, false)
+}
+
+func (a *ACME) ForceRenew(ctx context.Context) error {
+	return a.issueOrRenew(ctx, true)
+}
+
+func (a *ACME) issueOrRenew(ctx context.Context, force bool) error {
+	a.renewMu.Lock()
+	defer a.renewMu.Unlock()
 	if len(a.config.Domains) == 0 {
 		return errors.New("ACME certificate domains are empty")
 	}
@@ -214,7 +225,7 @@ func (a *ACME) IssueOrRenew(ctx context.Context) error {
 			if len(certificates) == 0 {
 				return errors.New("stored ACME certificate is empty")
 			}
-			if time.Until(certificates[0].NotAfter) > acmeRenewBefore {
+			if !force && time.Until(certificates[0].NotAfter) > acmeRenewBefore {
 				return nil
 			}
 			keyData, readErr := os.ReadFile(filepath.Join(resourceDir, "privkey.pem"))
@@ -523,9 +534,13 @@ func atomicFile(path string, data []byte, mode os.FileMode) error {
 	if err != nil {
 		return fmt.Errorf("open SSL directory: %w", err)
 	}
-	defer directory.Close()
-	if err := directory.Sync(); err != nil {
-		return fmt.Errorf("sync SSL directory: %w", err)
+	syncErr := directory.Sync()
+	closeErr := directory.Close()
+	if syncErr != nil {
+		return fmt.Errorf("sync SSL directory: %w", syncErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close SSL directory: %w", closeErr)
 	}
 	return nil
 }

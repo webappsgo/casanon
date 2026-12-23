@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +14,90 @@ import (
 	"github.com/webappsgo/casanon/src/config"
 	"github.com/webappsgo/casanon/src/storage"
 )
+
+func TestAdminSSLRenewAPIRenewsOnlyManagedCertificatesAndReportsFailure(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	store, err := storage.Open(ctx, filepath.Join(root, "data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	admin, err := store.CreateAdmin(ctx, "steward", "steward@example.net", "unused-password-hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ActivateAdmin(ctx, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	token, err := store.CreateAdminToken(ctx, admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiresAt := time.Date(2027, 12, 22, 12, 0, 0, 0, time.UTC)
+	renewCalls := 0
+	handler := New(Options{Store: store, AdminPath: "administration", CertificateSource: "app", RenewCertificate: func(context.Context) (time.Time, error) {
+		renewCalls++
+		return expiresAt, nil
+	}})
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/server/administration/ssl/renew", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || renewCalls != 1 || !strings.Contains(response.Body.String(), `"renewed":true`) || !strings.Contains(response.Body.String(), expiresAt.Format(time.RFC3339)) {
+		t.Fatalf("managed renewal = %d, calls %d, body %s", response.Code, renewCalls, response.Body.String())
+	}
+
+	handler = New(Options{Store: store, AdminPath: "administration", CertificateSource: "system", RenewCertificate: func(context.Context) (time.Time, error) {
+		t.Fatal("system certificate invoked app renewal")
+		return time.Time{}, nil
+	}})
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/server/administration/ssl/renew", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "system") {
+		t.Fatalf("system certificate renewal = %d %s", response.Code, response.Body.String())
+	}
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/server/administration/ssl/renew", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("GET certificate renewal = %d %s", response.Code, response.Body.String())
+	}
+
+	handler = New(Options{Store: store, AdminPath: "administration", CertificateSource: "app", RenewCertificate: func(context.Context) (time.Time, error) {
+		return time.Time{}, errors.New("private provider credential")
+	}})
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/server/administration/ssl/renew", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadGateway || strings.Contains(response.Body.String(), "private provider credential") || !strings.Contains(response.Body.String(), "ACME_RENEWAL_FAILED") {
+		t.Fatalf("failed renewal = %d %s", response.Code, response.Body.String())
+	}
+	notifications, err := store.AdminNotifications(ctx, admin.ID, false, 30)
+	foundFailure, foundSuccess := false, false
+	for _, notification := range notifications {
+		foundFailure = foundFailure || notification.Title == "Certificate renewal failed"
+		foundSuccess = foundSuccess || notification.Title == "Certificate renewed"
+	}
+	if err != nil || len(notifications) != 2 || !foundFailure || !foundSuccess {
+		t.Fatalf("renewal failure notifications = %+v, err = %v", notifications, err)
+	}
+
+	handler = New(Options{Store: store, AdminPath: "administration", CertificateSource: "app", RenewCertificate: func(context.Context) (time.Time, error) {
+		return time.Time{}, nil
+	}})
+	request = httptest.NewRequest(http.MethodPost, "/api/v1/server/administration/ssl/renew", nil)
+	request.Header.Set("Authorization", "Bearer "+token)
+	response = httptest.NewRecorder()
+	handler.ServeHTTP(response, request)
+	if response.Code != http.StatusBadGateway || !strings.Contains(response.Body.String(), "RENEWAL_FAILED") {
+		t.Fatalf("renewal without expiry = %d %s", response.Code, response.Body.String())
+	}
+}
 
 func TestValidateSSLSettings(t *testing.T) {
 	for _, test := range []struct {

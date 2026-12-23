@@ -50,7 +50,7 @@ type BackupAdminAdapterOptions struct {
 	BeforeRestore        func(context.Context) error
 	AfterRestore         func(context.Context, backup.Manifest) error
 	RunRestore           func(context.Context, func(context.Context) error) error
-	OnRestoreFilesStart   func()
+	OnRestoreFilesStart  func()
 	Audit                func(context.Context, string, map[string]any) error
 	BackupVolumeBytes    func(context.Context) (int64, error)
 	Now                  func() time.Time
@@ -333,10 +333,12 @@ func (a *BackupAdminAdapter) Test(ctx context.Context, request server.BackupAdmi
 			} else if base.Manifest.SHA256 != archive.Manifest.BaseSHA256 {
 				err = errors.New("ERR_BASE_CORRUPT")
 			} else {
-				_, err = backup.ApplyIncremental(base, archive)
+				archive, err = backup.ApplyIncremental(base, archive)
 			}
 		}
 		if err == nil {
+			warnings := restoreVersionWarnings(archive.Manifest.AppVersion, a.options.AppVersion)
+			result.Warnings = append(result.Warnings, warnings...)
 			err = a.extractVerificationTemp(archive)
 		}
 		if err != nil {
@@ -379,7 +381,11 @@ func (a *BackupAdminAdapter) Restore(ctx context.Context, request server.BackupA
 	if comparable && versionOrder > 0 {
 		return server.BackupAdminRestoreResult{}, errors.New("backup is from a newer application version; update the server first")
 	}
-	warnings := []string{}
+	warnings := restoreVersionWarnings(archive.Manifest.AppVersion, a.options.AppVersion)
+	acknowledgedVersion := restoreVersionAcknowledgement(archive.Manifest.AppVersion)
+	if len(warnings) > 0 && request.AcknowledgeVersion != acknowledgedVersion {
+		return server.BackupAdminRestoreResult{Warnings: warnings}, &server.BackupVersionAcknowledgementError{Warnings: warnings, ArchiveVersion: acknowledgedVersion}
+	}
 	if err := a.options.RunRestore(ctx, func(restoreContext context.Context) error {
 		if a.options.BeforeRestore != nil {
 			if err := a.options.BeforeRestore(restoreContext); err != nil {
@@ -773,11 +779,21 @@ func (a *BackupAdminAdapter) defaultRestoreSet() ([]string, error) {
 		return nil, err
 	}
 	files := []string{}
+	fulls := make([]server.BackupAdminRecord, 0, len(records))
 	for _, record := range records {
 		if record.Type == "full" {
-			files = append(files, record.ID)
-			break
+			fulls = append(fulls, record)
 		}
+	}
+	sort.SliceStable(fulls, func(i, j int) bool {
+		left, right := backupDate(fulls[i].Filename), backupDate(fulls[j].Filename)
+		if !left.Equal(right) {
+			return left.After(right)
+		}
+		return fulls[i].CreatedAt > fulls[j].CreatedAt
+	})
+	if len(fulls) > 0 {
+		files = append(files, fulls[0].ID)
 	}
 	for _, suffix := range []string{"-daily", "-hourly"} {
 		for _, extension := range []string{".tar.gz.enc", ".tar.gz"} {
@@ -1102,21 +1118,43 @@ func intSetting(value any, fallback int) int {
 	return fallback
 }
 func compareBackupVersions(left, right string) (int, bool) {
-	parse := func(value string) ([3]int, bool) {
-		var result [3]int
-		value = strings.TrimPrefix(value, "v")
-		value = strings.SplitN(value, "-", 2)[0]
-		value = strings.SplitN(value, "+", 2)[0]
-		parts := strings.Split(value, ".")
-		if len(parts) != 3 {
+	type version struct {
+		parts      [3]int
+		prerelease string
+	}
+	parse := func(value string) (version, bool) {
+		result := version{}
+		if strings.HasPrefix(value, "v") || strings.HasPrefix(value, "V") {
+			value = value[1:]
+		}
+		if strings.Count(value, "+") > 1 {
 			return result, false
 		}
-		for index, part := range parts {
-			number, err := strconv.Atoi(part)
-			if err != nil || number < 0 {
-				return result, false
+		partsWithMetadata := strings.SplitN(value, "+", 2)
+		if len(partsWithMetadata) == 2 && !validSemverIdentifiers(partsWithMetadata[1], false) {
+			return version{}, false
+		}
+		value = partsWithMetadata[0]
+		if index := strings.IndexByte(value, '-'); index >= 0 {
+			result.prerelease = value[index+1:]
+			value = value[:index]
+			if !validSemverIdentifiers(result.prerelease, true) {
+				return version{}, false
 			}
-			result[index] = number
+		}
+		parts := strings.Split(value, ".")
+		if len(parts) != 3 {
+			return version{}, false
+		}
+		for index, part := range parts {
+			if !semverNumericIdentifier(part) {
+				return version{}, false
+			}
+			number, err := strconv.Atoi(part)
+			if err != nil || number < 0 || (len(part) > 1 && part[0] == '0') {
+				return version{}, false
+			}
+			result.parts[index] = number
 		}
 		return result, true
 	}
@@ -1125,15 +1163,88 @@ func compareBackupVersions(left, right string) (int, bool) {
 	if !okA || !okB {
 		return 0, false
 	}
-	for index := range a {
-		if a[index] < b[index] {
+	for index := range a.parts {
+		if a.parts[index] < b.parts[index] {
 			return -1, true
 		}
-		if a[index] > b[index] {
+		if a.parts[index] > b.parts[index] {
 			return 1, true
 		}
 	}
+	if a.prerelease == "" && b.prerelease != "" {
+		return 1, true
+	}
+	if a.prerelease != "" && b.prerelease == "" {
+		return -1, true
+	}
+	leftIdentifiers := strings.Split(a.prerelease, ".")
+	rightIdentifiers := strings.Split(b.prerelease, ".")
+	for index := 0; index < min(len(leftIdentifiers), len(rightIdentifiers)); index++ {
+		leftID, rightID := leftIdentifiers[index], rightIdentifiers[index]
+		leftNumeric, rightNumeric := semverNumericIdentifier(leftID), semverNumericIdentifier(rightID)
+		switch {
+		case leftNumeric && rightNumeric:
+			if len(leftID) < len(rightID) {
+				return -1, true
+			}
+			if len(leftID) > len(rightID) {
+				return 1, true
+			}
+			if leftID < rightID {
+				return -1, true
+			}
+			if leftID > rightID {
+				return 1, true
+			}
+		case leftNumeric:
+			return -1, true
+		case rightNumeric:
+			return 1, true
+		case leftID < rightID:
+			return -1, true
+		case leftID > rightID:
+			return 1, true
+		}
+	}
+	if len(leftIdentifiers) < len(rightIdentifiers) {
+		return -1, true
+	}
+	if len(leftIdentifiers) > len(rightIdentifiers) {
+		return 1, true
+	}
 	return 0, true
+}
+
+func validSemverIdentifiers(value string, rejectNumericLeadingZero bool) bool {
+	if value == "" {
+		return false
+	}
+	for _, identifier := range strings.Split(value, ".") {
+		if identifier == "" {
+			return false
+		}
+		for _, character := range identifier {
+			if character != '-' && (character < '0' || character > '9') && (character < 'A' || character > 'Z') && (character < 'a' || character > 'z') {
+				return false
+			}
+		}
+		if rejectNumericLeadingZero && semverNumericIdentifier(identifier) && len(identifier) > 1 && identifier[0] == '0' {
+			return false
+		}
+	}
+	return true
+}
+
+func semverNumericIdentifier(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, character := range value {
+		if character < '0' || character > '9' {
+			return false
+		}
+	}
+	return true
 }
 func flattenBackupSettings(settings map[string]any) (map[string]any, error) {
 	backupSettings, ok := settings["backup"].(map[string]any)

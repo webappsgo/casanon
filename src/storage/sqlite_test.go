@@ -93,6 +93,47 @@ func TestLoginTokenNamesMigrateAndRemainUnique(t *testing.T) {
 	}
 }
 
+func TestAdminLoginTokenFailureRollsBackLoginState(t *testing.T) {
+	ctx := context.Background()
+	store, err := Open(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+	admin, err := store.CreateAdmin(ctx, "login-atomic", "atomic@example.test", "hash")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ActivateAdmin(ctx, admin.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.RecordLoginFailure(ctx, admin.Username); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.usersWrite.ExecContext(ctx, `CREATE TRIGGER reject_login_token BEFORE INSERT ON tokens WHEN NEW.name LIKE 'login-%' BEGIN SELECT RAISE(ABORT, 'test failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	loginAt := time.Date(2026, time.December, 20, 12, 0, 0, 0, time.UTC)
+	if _, _, err := store.CreateAdminLoginToken(ctx, admin.ID, loginAt); err == nil {
+		t.Fatal("login token insert failure was ignored")
+	}
+	var lastLogin sql.NullInt64
+	var failedAttempts int64
+	if err := store.usersRead.QueryRowContext(ctx, `SELECT last_login, failed_attempts FROM admins WHERE id = ?`, admin.ID).Scan(&lastLogin, &failedAttempts); err != nil {
+		t.Fatal(err)
+	}
+	if lastLogin.Valid || failedAttempts != 1 {
+		t.Fatalf("login state after failed token insert = last_login %+v, failed_attempts %d", lastLogin, failedAttempts)
+	}
+	var failureRows int
+	if err := store.usersRead.QueryRowContext(ctx, `SELECT COUNT(*) FROM account_login_failures WHERE admin_id = ?`, admin.ID).Scan(&failureRows); err != nil {
+		t.Fatal(err)
+	}
+	if failureRows != 1 {
+		t.Fatalf("login failure history rows = %d, want 1", failureRows)
+	}
+}
+
 func validLoginTokenName(name string) bool {
 	if len(name) != len("login-")+8 || !strings.HasPrefix(name, "login-") {
 		return false

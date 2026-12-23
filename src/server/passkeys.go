@@ -521,16 +521,12 @@ func (s *Server) passkeyLoginVerifyAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, apiError("INVALID_CREDENTIALS", "Invalid username or password."))
 		return
 	}
-	s.recordAdminLoginNotification(r, admin, "passkey", boolPointer(false))
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, apiError("AUTH_UNAVAILABLE", "Authentication is unavailable."))
-		return
-	}
 	token, metadata, err := s.store.CreateAdminLoginToken(r.Context(), admin.ID, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusServiceUnavailable, apiError("LOGIN_TOKEN_UNAVAILABLE", "A login token could not be issued."))
 		return
 	}
+	s.recordAdminLoginNotification(r, admin, "passkey", boolPointer(false))
 	s.recordAdminTokenAudit(r, admin, "token.created", metadata)
 	writeJSON(w, http.StatusOK, apiEnvelope[apiLoginData]{OK: true, Data: apiLoginData{Token: token}})
 }
@@ -553,12 +549,12 @@ func (s *Server) passkeyLoginVerifyPage(w http.ResponseWriter, r *http.Request) 
 	}
 	session, err := randomHex(32)
 	if err == nil {
-		err = s.store.CreateSessionWithMethod(r.Context(), admin, session, clientIP(r), r.UserAgent(), "passkey")
+		err = s.store.UpdateLastLogin(r.Context(), admin.ID)
 		if err == nil {
-			s.recordAdminLoginNotification(r, admin, "passkey", boolPointer(false))
-			err = s.store.UpdateLastLogin(r.Context(), admin.ID)
+			err = s.store.CreateSessionWithMethod(r.Context(), admin, session, clientIP(r), r.UserAgent(), "passkey")
 		}
 		if err == nil {
+			s.recordAdminLoginNotification(r, admin, "passkey", boolPointer(false))
 			err = setCSRFToken(s.csrfSecretSnapshot(), w, r)
 		}
 		if err == nil {

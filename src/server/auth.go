@@ -246,6 +246,7 @@ func (s *Server) registerAuthRoutes() {
 	s.register("PATCH "+adminAPIRoot+"/privacy", s.adminPrivacyAPI)
 	s.register("GET "+adminAPIRoot+"/ssl", s.adminSSLAPI)
 	s.register("PATCH "+adminAPIRoot+"/ssl", s.adminSSLAPI)
+	s.register("POST "+adminAPIRoot+"/ssl/renew", s.adminSSLRenewAPI)
 	s.register("GET "+adminAPIRoot+"/email", s.adminEmailAPI)
 	s.register("PATCH "+adminAPIRoot+"/email", s.adminEmailAPI)
 	s.register("POST "+adminAPIRoot+"/email/test", s.adminEmailTestAPI)
@@ -980,7 +981,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			dummyPasswordHash.value, dummyPasswordHash.err = auth.HashPassword("invalid-account-timing-equalizer")
 		})
 		if dummyPasswordHash.err != nil {
-				http.Error(w, translateAdmin(r, "public.login.error.verify"), http.StatusServiceUnavailable)
+			http.Error(w, translateAdmin(r, "public.login.error.verify"), http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = auth.VerifyPassword(dummyPasswordHash.value, r.FormValue("password"))
@@ -1194,15 +1195,15 @@ func (s *Server) createAdminSession(w http.ResponseWriter, r *http.Request, admi
 		http.Error(w, translateAdmin(r, "public.login.error.session"), http.StatusInternalServerError)
 		return
 	}
+	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
+		http.Error(w, translateAdmin(r, "public.login.error.session"), http.StatusInternalServerError)
+		return
+	}
 	if err := s.store.CreateSessionWithMethod(r.Context(), admin, session, clientIP(r), r.UserAgent(), method); err != nil {
 		http.Error(w, translateAdmin(r, "public.login.error.session"), http.StatusInternalServerError)
 		return
 	}
 	s.recordAdminLoginNotification(r, admin, method, boolPointer(mfaUsed))
-	if err := s.store.UpdateLastLogin(r.Context(), admin.ID); err != nil {
-		http.Error(w, translateAdmin(r, "public.login.error.session"), http.StatusInternalServerError)
-		return
-	}
 	if err := setCSRFToken(s.csrfSecretSnapshot(), w, r); err != nil {
 		http.Error(w, translateAdmin(r, "public.login.error.session"), http.StatusInternalServerError)
 		return

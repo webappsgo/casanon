@@ -20,13 +20,25 @@ func TestReplaceMirrorTableReplacesRowsAndCommitsMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remote.Close()
+	t.Cleanup(func() {
+		if err := remote.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	localRead, localWrite, err := openPair(filepath.Join(dir, "cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer localRead.Close()
-	defer localWrite.Close()
+	t.Cleanup(func() {
+		if err := localRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := localWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, db := range []*sql.DB{remote, localWrite} {
 		if _, err := db.ExecContext(ctx, `CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 			t.Fatal(err)
@@ -100,8 +112,16 @@ func openJournalTestDB(t *testing.T) (*sql.DB, *sql.DB) {
 func TestMirrorJournalCapturesInsertUpdateDeleteRowImages(t *testing.T) {
 	ctx := context.Background()
 	read, write := openJournalTestDB(t)
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if _, err := write.ExecContext(ctx, `INSERT INTO journal_records (tenant_id, id, value, updated_at) VALUES ('tenant-a', 7, 'first', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +135,11 @@ func TestMirrorJournalCapturesInsertUpdateDeleteRowImages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	t.Cleanup(func() {
+		if err := rows.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	wantOps := []string{"insert", "update", "delete"}
 	for index, want := range wantOps {
 		if !rows.Next() {
@@ -162,8 +186,16 @@ func TestMirrorJournalCapturesInsertUpdateDeleteRowImages(t *testing.T) {
 func TestMirrorJournalRollsBackWithDataTransaction(t *testing.T) {
 	ctx := context.Background()
 	read, write := openJournalTestDB(t)
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	tx, err := write.BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -189,8 +221,16 @@ func TestMirrorJournalRollsBackWithDataTransaction(t *testing.T) {
 func TestMirrorJournalSnapshotSuppression(t *testing.T) {
 	ctx := context.Background()
 	read, write := openJournalTestDB(t)
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if _, err := write.ExecContext(ctx, `UPDATE mirror_state SET syncing = 1 WHERE id = 1`); err != nil {
 		t.Fatal(err)
 	}
@@ -241,8 +281,16 @@ func TestMirrorJournalPersistsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	var value string
 	if err := read.QueryRowContext(ctx, `SELECT row_data FROM mirror_journal WHERE seq = 1`).Scan(&value); err != nil {
 		t.Fatal(err)
@@ -258,8 +306,16 @@ func TestMirrorJournalNeverStoresApplicationSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE mirror_state (id INTEGER PRIMARY KEY CHECK (id = 1), ready INTEGER NOT NULL DEFAULT 0, synced_at TEXT NOT NULL DEFAULT '', dirty INTEGER NOT NULL DEFAULT 0, syncing INTEGER NOT NULL DEFAULT 0, degraded INTEGER NOT NULL DEFAULT 0)`,
 		`INSERT INTO mirror_state (id, ready, syncing, degraded) VALUES (1, 1, 0, 0)`,
@@ -339,7 +395,11 @@ func TestCheckDatabaseRoutesWritesToMirrorAfterRemoteProbeFailure(t *testing.T) 
 		active:      databaseHandles{serverRead: remote, serverWrite: remote, usersRead: remote, usersWrite: remote},
 		mirror:      &localMirror{db: mirrorWrite, readDB: mirrorRead, path: "cache.db"},
 	}
-	defer store.Close()
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if err := store.CheckDatabase(ctx); !errors.Is(err, ErrDatabaseDegraded) {
 		t.Fatalf("CheckDatabase() error = %v, want degraded sentinel", err)
 	}
@@ -368,8 +428,16 @@ func TestProbeDatabaseSwitchesBeforeRequestWhenRemoteIsUnavailable(t *testing.T)
 		t.Fatal(err)
 	}
 	mirrorRead, mirrorWrite := openJournalTestDB(t)
-	defer mirrorRead.Close()
-	defer mirrorWrite.Close()
+	t.Cleanup(func() {
+		if err := mirrorRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := mirrorWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	store := &Store{
 		serverRead: remote, serverWrite: remote, usersRead: remote, usersWrite: remote,
 		remote: true, driver: "postgres",
@@ -389,7 +457,11 @@ func TestUnavailableRemoteStoreAllowsMaintenanceStartupAndRetries(t *testing.T) 
 	store := unavailableRemoteStore(t.TempDir(), filepath.Join(t.TempDir(), "cache.db"), DatabaseOptions{}, "postgres", func(context.Context) (databaseHandles, error) {
 		return databaseHandles{}, errors.New("remote unavailable")
 	})
-	defer store.Close()
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if _, err := store.SetupComplete(ctx); err == nil {
 		t.Fatal("database-dependent setup unexpectedly succeeded without a remote")
 	}
@@ -404,10 +476,22 @@ func TestCheckDatabaseDoesNotReturnToPrimaryWithPendingJournal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remote.Close()
+	t.Cleanup(func() {
+		if err := remote.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	mirrorRead, mirrorWrite := openJournalTestDB(t)
-	defer mirrorRead.Close()
-	defer mirrorWrite.Close()
+	t.Cleanup(func() {
+		if err := mirrorRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := mirrorWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if _, err := mirrorWrite.ExecContext(ctx, `INSERT INTO journal_records (tenant_id, id, value, updated_at) VALUES ('tenant-a', 22, 'pending', '2026-01-01T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
@@ -473,7 +557,11 @@ func TestOpenStoreFromCompletedMirrorWhenPrimaryIsUnavailable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openStoreFromLocalMirror() error = %v", err)
 	}
-	defer store.Close()
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if !store.IsDegraded() {
 		t.Fatal("store did not start in degraded mirror mode")
 	}
@@ -502,13 +590,25 @@ func TestReplaceMirrorEncryptsApplicationSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remote.Close()
+	t.Cleanup(func() {
+		if err := remote.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	localRead, localWrite, err := openPair(filepath.Join(dir, "cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer localRead.Close()
-	defer localWrite.Close()
+	t.Cleanup(func() {
+		if err := localRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := localWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, db := range []*sql.DB{remote, localWrite} {
 		if _, err := db.ExecContext(ctx, `CREATE TABLE app_secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL)`); err != nil {
 			t.Fatal(err)
@@ -580,8 +680,16 @@ func TestEnsureMirrorTablesCompleteRejectsPartialSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE required_one (id TEXT PRIMARY KEY)`,
 		`CREATE TABLE required_two (id TEXT PRIMARY KEY)`,
@@ -606,8 +714,16 @@ func TestPruneAbsentMirrorTablesRemovesOnlyTrackedTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE cache_meta (table_name TEXT PRIMARY KEY, synced_at TEXT NOT NULL, watermark TEXT NOT NULL DEFAULT '', dirty INTEGER NOT NULL DEFAULT 0)`,
 		`CREATE TABLE stale_mirror_table (id TEXT PRIMARY KEY)`,
@@ -640,8 +756,16 @@ func TestLocalMirrorStatusExposesRecoveryStateAndFreshness(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer read.Close()
-	defer write.Close()
+	t.Cleanup(func() {
+		if err := read.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := write.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE mirror_state (id INTEGER PRIMARY KEY, ready INTEGER, synced_at TEXT, dirty INTEGER, degraded INTEGER, syncing INTEGER)`,
 		`INSERT INTO mirror_state VALUES (1, 1, '2026-01-01T00:00:00Z', 0, 1, 1)`,
@@ -674,13 +798,25 @@ func TestReadDBForQueryUsesOnlyFreshCleanMirrorTables(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remote.Close()
+	t.Cleanup(func() {
+		if err := remote.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	localRead, localWrite, err := openPair(filepath.Join(dir, "cache.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer localRead.Close()
-	defer localWrite.Close()
+	t.Cleanup(func() {
+		if err := localRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := localWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE mirror_state (id INTEGER PRIMARY KEY, ready INTEGER, synced_at TEXT, dirty INTEGER, degraded INTEGER, syncing INTEGER)`,
 		`INSERT INTO mirror_state VALUES (1, 1, '', 0, 0, 0)`,
@@ -715,7 +851,11 @@ func TestMirrorQueryRowRetriesAgainstRemoteAfterLocalQueryFailure(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer remote.Close()
+	t.Cleanup(func() {
+		if err := remote.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	if _, err := remote.ExecContext(ctx, `CREATE TABLE records (id TEXT PRIMARY KEY, value TEXT)`); err != nil {
 		t.Fatal(err)
 	}
@@ -726,8 +866,16 @@ func TestMirrorQueryRowRetriesAgainstRemoteAfterLocalQueryFailure(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer localRead.Close()
-	defer localWrite.Close()
+	t.Cleanup(func() {
+		if err := localRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := localWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE mirror_state (id INTEGER PRIMARY KEY, ready INTEGER, synced_at TEXT, dirty INTEGER, degraded INTEGER, syncing INTEGER)`,
 		`INSERT INTO mirror_state VALUES (1, 1, '', 0, 0, 0)`,
@@ -765,8 +913,16 @@ func TestMirrorQueryRowSwitchesAndRetriesAfterRemoteConnectionFailure(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer localRead.Close()
-	defer localWrite.Close()
+	t.Cleanup(func() {
+		if err := localRead.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
+	t.Cleanup(func() {
+		if err := localWrite.Close(); err != nil {
+			t.Errorf("close resource: %v", err)
+		}
+	})
 	for _, statement := range []string{
 		`CREATE TABLE mirror_state (id INTEGER PRIMARY KEY, ready INTEGER, synced_at TEXT, dirty INTEGER, degraded INTEGER, syncing INTEGER)`,
 		`INSERT INTO mirror_state VALUES (1, 1, '', 0, 0, 0)`,

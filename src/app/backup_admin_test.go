@@ -93,6 +93,55 @@ func TestBackupAdapterCreateVerifyDownloadAndDeleteFlow(t *testing.T) {
 	}
 }
 
+func TestBackupAdapterRequiresExactVersionAcknowledgement(t *testing.T) {
+	ctx := context.Background()
+	adapter := newBackupAdminTestAdapter(t)
+	created, err := adapter.Create(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.options.AppVersion = "2.0.0"
+	verified, err := adapter.Test(ctx, server.BackupAdminTestRequest{BackupFile: created.Filename})
+	if err != nil || len(verified.Warnings) == 0 {
+		t.Fatalf("Test warnings = %v, err = %v; want version warning", verified.Warnings, err)
+	}
+	request := server.BackupAdminRestoreRequest{BackupFile: created.Filename, Confirm: "RESTORE"}
+	result, err := adapter.Restore(ctx, request)
+	var acknowledgementErr *server.BackupVersionAcknowledgementError
+	if !errors.As(err, &acknowledgementErr) || len(result.Warnings) == 0 {
+		t.Fatalf("Restore without acknowledgement = (%+v, %v), want version validation error", result, err)
+	}
+	request.AcknowledgeVersion = "1.0.0"
+	if _, err := adapter.Restore(ctx, request); err != nil {
+		t.Fatalf("Restore with exact acknowledgement: %v", err)
+	}
+	request.AcknowledgeVersion = "v1.0.0"
+	if _, err := adapter.Restore(ctx, request); !errors.As(err, &acknowledgementErr) {
+		t.Fatalf("Restore with non-exact acknowledgement error = %v", err)
+	}
+}
+
+func TestBackupAdapterRequiresAcknowledgementForUnknownVersion(t *testing.T) {
+	ctx := context.Background()
+	adapter := newBackupAdminTestAdapter(t)
+	adapter.options.AppVersion = ""
+	created, err := adapter.Create(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter.options.AppVersion = "2.0.0"
+	request := server.BackupAdminRestoreRequest{BackupFile: created.Filename, Confirm: "RESTORE"}
+	result, err := adapter.Restore(ctx, request)
+	var acknowledgementErr *server.BackupVersionAcknowledgementError
+	if !errors.As(err, &acknowledgementErr) || acknowledgementErr.ArchiveVersion != "unknown" || len(result.Warnings) == 0 {
+		t.Fatalf("Restore without unknown-version acknowledgement = (%+v, %v)", result, err)
+	}
+	request.AcknowledgeVersion = "unknown"
+	if _, err := adapter.Restore(ctx, request); err != nil {
+		t.Fatalf("Restore with explicit unknown-version acknowledgement: %v", err)
+	}
+}
+
 func TestBackupAdapterSettingsPasswordAndRestoreFlow(t *testing.T) {
 	ctx := context.Background()
 	adapter := newBackupAdminTestAdapter(t)
@@ -235,6 +284,14 @@ func TestBackupRestoreDefaultsAndIncrementalBase(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(adapter.options.BackupDir, baseName), baseData, 0600); err != nil {
 		t.Fatal(err)
 	}
+	newestFull := "casanon_backup_2026-12-17.tar.gz"
+	if err := os.WriteFile(filepath.Join(adapter.options.BackupDir, newestFull), baseData, 0600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(filepath.Join(adapter.options.BackupDir, newestFull), oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
 	incremental, _, err := backup.CreateIncremental(baseArchive, []backup.File{{Path: "config/server.yml", Data: []byte("server:\nport: 80\n"), Mode: 0600, ModTime: time.Now().Add(time.Minute)}}, backup.Options{Version: "1.0.0", CreatedAt: time.Now(), AppVersion: "1.0.0", BaseBackup: baseName})
 	if err != nil {
 		t.Fatal(err)
@@ -244,12 +301,16 @@ func TestBackupRestoreDefaultsAndIncrementalBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	defaults, err := adapter.defaultRestoreSet()
-	if err != nil || !reflect.DeepEqual(defaults, []string{baseName, incrementalName}) {
+	if err != nil || !reflect.DeepEqual(defaults, []string{newestFull, incrementalName}) {
 		t.Fatalf("default restore set = %#v, err=%v", defaults, err)
 	}
 	gotBase, err := adapter.incrementalBase(incrementalName)
 	if err != nil || gotBase != baseName {
 		t.Fatalf("incremental base = %q, err=%v", gotBase, err)
+	}
+	verified, err := adapter.Test(context.Background(), server.BackupAdminTestRequest{BackupFile: incrementalName})
+	if err != nil || !verified.Passed {
+		t.Fatalf("test incremental restore set = %#v, err=%v", verified, err)
 	}
 	if _, err := adapter.incrementalBase("../outside.tar.gz"); err == nil {
 		t.Fatal("incrementalBase accepted a path traversal")

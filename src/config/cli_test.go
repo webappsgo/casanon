@@ -739,6 +739,32 @@ func TestSaveLokiStatusTokenPreservesPushCredential(t *testing.T) {
 	}
 }
 
+func TestLoadLokiDeliverySettingsAndSecretValues(t *testing.T) {
+	dir := t.TempDir()
+	if err := writePrivateFile(filepath.Join(dir, "server.yml"), []byte("metrics:\n  loki:\n    enabled: true\n    debug: true\n    url: https://logs.example.test/loki/api/v1/push\n    tenant: tenant-a\n    environment: production\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePrivateFile(filepath.Join(dir, "secrets.yml"), []byte("metrics:\n  loki:\n    token:\n      push: push-secret\n    username: loki-user\n    password: loki-password\n")); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load([]string{"--config", dir}, BuildInfo{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.MetricsLokiEnabled || !cfg.MetricsLokiDebug || cfg.MetricsLokiURL != "https://logs.example.test/loki/api/v1/push" || cfg.MetricsLokiTenant != "tenant-a" || cfg.MetricsLokiEnvironment != "production" || cfg.MetricsLokiPushToken != "push-secret" || cfg.MetricsLokiUsername != "loki-user" || cfg.MetricsLokiPassword != "loki-password" {
+		t.Fatalf("loaded Loki settings = %+v", cfg)
+	}
+	secrets, err := ReadSecretValues(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{"push-secret", "loki-user", "loki-password"} {
+		if !strings.Contains(strings.Join(secrets, "\n"), secret) {
+			t.Errorf("secret list does not contain %q", secret)
+		}
+	}
+}
+
 func TestLoadDisablesMalformedOperatorToken(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.MkdirAll(dir, 0700); err != nil {

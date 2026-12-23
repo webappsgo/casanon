@@ -26,6 +26,14 @@ type metricsObservation struct {
 	durationBuckets, requestSizeBuckets, responseSizeBuckets []uint64
 }
 
+type LokiDeliveryStatus struct {
+	Enabled         bool       `json:"enabled"`
+	State           string     `json:"state"`
+	QueueDepth      int        `json:"queue_depth"`
+	LastSuccessAt   *time.Time `json:"last_success_at"`
+	LastFailureCode *string    `json:"last_failure_code"`
+}
+
 type metricsState struct {
 	mu                           sync.Mutex
 	started                      time.Time
@@ -72,6 +80,9 @@ func newMetricsState(options Options) *metricsState {
 	state.rateLimitRequests = prometheus.NewCounterVec(prometheus.CounterOpts{Name: prefix + "_ratelimit_requests_total", Help: "Total rate-limited requests by bounded bucket and outcome"}, []string{"limit", "status"})
 	state.rateLimitBlocked = prometheus.NewCounterVec(prometheus.CounterOpts{Name: prefix + "_ratelimit_blocked_total", Help: "Requests blocked by the rate limiter"}, []string{"limit"})
 	state.registry.MustRegister(state.requestsTotal, state.requestDuration, state.requestSize, state.responseSize, state.activeRequests, state.authAttempts, state.rateLimitRequests, state.rateLimitBlocked)
+	if options.MetricsLokiDropped != nil {
+		state.registry.MustRegister(prometheus.NewCounterFunc(prometheus.CounterOpts{Name: prefix + "_loki_dropped_events_total", Help: "Log events dropped because the Loki delivery queue was full"}, func() float64 { return float64(options.MetricsLokiDropped()) }))
+	}
 	appInfo := prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: prefix + "_app_info", Help: "Application information"}, []string{"version", "commit", "build_date", "go_version"})
 	appInfo.WithLabelValues(options.Version, options.Commit, options.BuildDate, runtime.Version()).Set(1)
 	startTimestamp := prometheus.NewGauge(prometheus.GaugeOpts{Name: prefix + "_app_start_timestamp", Help: "Unix timestamp when the application started"})
@@ -452,7 +463,11 @@ func (s *Server) metricsHandler(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(s.grafanaDashboard())
 	case "loki":
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		_, _ = w.Write([]byte(`{"enabled":false,"state":"disabled","queue_depth":0,"last_success_at":null,"last_failure_code":null}`))
+		status := LokiDeliveryStatus{State: "disabled"}
+		if s.options.MetricsLokiStatus != nil {
+			status = s.options.MetricsLokiStatus()
+		}
+		_ = json.NewEncoder(w).Encode(status)
 	}
 }
 

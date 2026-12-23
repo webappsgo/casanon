@@ -140,6 +140,14 @@ type ServerConfig struct {
 	MetricsPrometheusToken       string
 	MetricsGrafanaToken          string
 	MetricsLokiToken             string
+	MetricsLokiPushToken         string
+	MetricsLokiEnabled           bool
+	MetricsLokiDebug             bool
+	MetricsLokiURL               string
+	MetricsLokiTenant            string
+	MetricsLokiUsername          string
+	MetricsLokiPassword          string
+	MetricsLokiEnvironment       string
 	SSLEnabled                   bool
 	SSLCert                      string
 	SSLKey                       string

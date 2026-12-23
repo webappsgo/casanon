@@ -215,12 +215,42 @@ func Run(ctx context.Context, cfg *config.ServerConfig) error {
 		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: slog.NewTextHandler(os.Stderr, nil)}))
 	})
 	copy := *cfg
-	return runApplication(ctx, &copy, true)
+	previous := slog.Default()
+	var err error
+	secrets := []string{}
+	if copy.MetricsLokiEnabled {
+		secrets, err = config.ReadSecretValues(copy.ConfigDir)
+		if err != nil {
+			return fmt.Errorf("read configured secrets for Loki redaction: %w", err)
+		}
+	}
+	loki, err := logging.NewLokiSink(logging.LokiConfig{
+		Enabled: copy.MetricsLokiEnabled, ForwardDebug: copy.MetricsLokiDebug,
+		URL: copy.MetricsLokiURL, Tenant: copy.MetricsLokiTenant, Token: copy.MetricsLokiPushToken,
+		Username: copy.MetricsLokiUsername, Password: copy.MetricsLokiPassword,
+		Environment: copy.MetricsLokiEnvironment, Service: copy.ProjectName,
+		Secrets: secrets,
+	})
+	if err != nil {
+		return err
+	}
+	if copy.MetricsLokiEnabled {
+		slog.SetDefault(slog.New(logging.SynchronizedHandler{Handler: loki.Handler(previous.Handler())}))
+		defer slog.SetDefault(previous)
+		defer func() {
+			closeContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if closeErr := loki.Close(closeContext); closeErr != nil {
+				slog.Warn("Loki delivery worker did not stop cleanly", "error", closeErr)
+			}
+		}()
+	}
+	return runApplication(ctx, &copy, true, loki)
 }
 
 func runForTest(ctx context.Context, cfg *config.ServerConfig) error {
 	copy := *cfg
-	return runApplication(ctx, &copy, false)
+	return runApplication(ctx, &copy, false, nil)
 }
 
 func prepareStartupUpdate(cfg *config.ServerConfig, startedElevated bool) (string, error) {
@@ -335,7 +365,7 @@ func prepareStartupUpdate(cfg *config.ServerConfig, startedElevated bool) (strin
 	return "", reexecUpdatedBinary(currentPath, version, *cfg)
 }
 
-func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivileges bool) error {
+func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivileges bool, loki *logging.LokiSink) error {
 	startedElevated := processStartedElevated()
 	attemptVersion, err := prepareStartupUpdate(cfg, startedElevated)
 	if err != nil {
@@ -454,7 +484,7 @@ func runApplication(ctx context.Context, cfg *config.ServerConfig, dropPrivilege
 	defer stop()
 	ctx = context.WithValue(ctx, startupSetupTokenKey{}, setupTokenBanner)
 	ctx = context.WithValue(ctx, startupDatabaseUnavailableKey{}, databaseUnavailable)
-	return runWithStore(ctx, *cfg, nil, store, &operatorToken, startedElevated)
+	return runWithStore(ctx, *cfg, nil, store, &operatorToken, startedElevated, loki)
 }
 
 func databaseOptionsFromSettings(settings map[string]any, configDir string) (storage.DatabaseOptions, error) {
@@ -564,10 +594,10 @@ func stringSetting(value any) string {
 func run(ctx context.Context, cfg config.ServerConfig, listener net.Listener) error {
 	operatorToken := cfg.OperatorToken
 	cfg.OperatorToken = ""
-	return runWithStore(ctx, cfg, listener, nil, &operatorToken, processStartedElevated())
+	return runWithStore(ctx, cfg, listener, nil, &operatorToken, processStartedElevated(), nil)
 }
 
-func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Listener, store *storage.Store, operatorTokenSecret *string, startedElevated bool) error {
+func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Listener, store *storage.Store, operatorTokenSecret *string, startedElevated bool, loki *logging.LokiSink) error {
 	updateAttempt, _ := ctx.Value(startupUpdateAttemptKey{}).(string)
 	setupTokenBanner, _ := ctx.Value(startupSetupTokenKey{}).(string)
 	databaseUnavailable, _ := ctx.Value(startupDatabaseUnavailableKey{}).(bool)
@@ -999,6 +1029,9 @@ func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Lis
 			return fmt.Errorf("initialize access log: %w", err)
 		}
 		accessLogWriter = writer
+		if loki != nil && cfg.MetricsLokiEnabled {
+			accessLogWriter = logging.LokiWriter{Writer: writer, Sink: loki}
+		}
 		defer func() {
 			if err := accessLogCloser.Close(); err != nil {
 				slog.Error("close access log", "error", err)
@@ -1510,6 +1543,19 @@ func runWithStore(ctx context.Context, cfg config.ServerConfig, listener net.Lis
 		MetricsIncludeSystem:        cfg.MetricsIncludeSystem, MetricsIncludeRuntime: cfg.MetricsIncludeRuntime,
 		MetricsPrometheusToken: cfg.MetricsPrometheusToken, MetricsGrafanaToken: cfg.MetricsGrafanaToken,
 		MetricsLokiToken: cfg.MetricsLokiToken, MetricsDurationBuckets: cfg.MetricsDurationBuckets, MetricsSizeBuckets: cfg.MetricsSizeBuckets,
+		MetricsLokiStatus: func() server.LokiDeliveryStatus {
+			if loki == nil {
+				return server.LokiDeliveryStatus{State: "disabled"}
+			}
+			status := loki.Status()
+			return server.LokiDeliveryStatus{Enabled: status.Enabled, State: status.State, QueueDepth: status.QueueDepth, LastSuccessAt: status.LastSuccessAt, LastFailureCode: status.LastFailureCode}
+		},
+		MetricsLokiDropped: func() uint64 {
+			if loki == nil {
+				return 0
+			}
+			return loki.Dropped()
+		},
 		MetricsDataDir: cfg.DataDir, SecurityTxtFile: securityTxtFile,
 		Address: address, Mode: cfg.Mode, StartTime: startedAt,
 		DNSListenerEnabled: cfg.DNSEnabled, DNSListenerAddress: cfg.DNSAddress, DNSListenerPort: cfg.DNSPort,

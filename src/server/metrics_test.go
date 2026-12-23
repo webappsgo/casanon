@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -87,5 +89,35 @@ func TestGrafanaDashboardIncludesEveryNewMetricCategory(t *testing.T) {
 		if !strings.Contains(joined, name) {
 			t.Errorf("Grafana dashboard does not cover %s", name)
 		}
+	}
+}
+
+func TestLokiDeliveryStatusReturnsOnlyLocalContract(t *testing.T) {
+	lastSuccess := time.Date(2026, time.December, 23, 12, 0, 0, 0, time.UTC)
+	lastFailure := "http_503"
+	handler := New(Options{
+		MetricsEnabled:   true,
+		MetricsLokiToken: "mtr_12345678901234567890123456789012",
+		MetricsLokiStatus: func() LokiDeliveryStatus {
+			return LokiDeliveryStatus{Enabled: true, State: "error", QueueDepth: 3, LastSuccessAt: &lastSuccess, LastFailureCode: &lastFailure}
+		},
+	})
+	request := httptest.NewRequest("GET", "/server/metrics/loki", nil)
+	request.SetPathValue("service", "loki")
+	request.Header.Set("Authorization", "Bearer mtr_12345678901234567890123456789012")
+	response := httptest.NewRecorder()
+	handler.metricsHandler(response, request)
+	if response.Code != http.StatusOK || !strings.HasPrefix(response.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("Loki status response = %d %q", response.Code, response.Header().Get("Content-Type"))
+	}
+	var body map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body) != 5 || body["enabled"] != true || body["state"] != "error" || body["queue_depth"] != float64(3) || body["last_failure_code"] != lastFailure {
+		t.Fatalf("Loki status contract = %#v", body)
+	}
+	if body["last_success_at"] != lastSuccess.Format(time.RFC3339Nano) {
+		t.Fatalf("last_success_at = %#v", body["last_success_at"])
 	}
 }

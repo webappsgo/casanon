@@ -50,6 +50,10 @@ func Render(b Banner) string {
 	emoji := strings.ToLower(strings.TrimSpace(os.Getenv("CASANON_OUTPUT_EMOJI")))
 	plain := !tty || os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" || emoji == "false" || emoji == "0" || emoji == "no" || emoji == "off"
 	color := console.ColorEnabled(b.ForceColor)
+	return renderAt(b, width, plain, color)
+}
+
+func renderAt(b Banner, width int, plain, color bool) string {
 	style := lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	styled := func(value string) string {
 		if color {

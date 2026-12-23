@@ -59,6 +59,8 @@ type Options struct {
 	MetricsPrometheusToken         string
 	MetricsGrafanaToken            string
 	MetricsLokiToken               string
+	MetricsLokiStatus              func() LokiDeliveryStatus
+	MetricsLokiDropped             func() uint64
 	MetricsDurationBuckets         []float64
 	MetricsSizeBuckets             []float64
 	MetricsDataDir                 string

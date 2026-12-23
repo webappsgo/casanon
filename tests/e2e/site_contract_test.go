@@ -29,7 +29,9 @@ var (
 // TestSiteSSRContract checks real application responses before any browser
 // code runs, then crawls same-origin links and checks each destination status.
 func TestSiteSSRContract(t *testing.T) {
-	client := &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
+	client := *e2eHTTPClient
+	client.Timeout = 10 * time.Second
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }
 	root := e2eBaseURL + "/"
 	response, err := client.Get(root)
 	if err != nil {
@@ -332,6 +334,68 @@ func TestSiteFullBrowserContract(t *testing.T) {
 	if len(failures) > 0 {
 		t.Errorf("browser reported console or network failures: %s", strings.Join(failures, "; "))
 	}
+}
+
+func TestOrdinaryTabRemovesPreviousServiceWorkerAndCaches(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+
+	var seeded struct {
+		Scope      string   `json:"scope"`
+		ScriptURL  string   `json:"scriptURL"`
+		CacheNames []string `json:"cacheNames"`
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/"),
+		chromedp.Evaluate(`(async () => {
+			const registration = await navigator.serviceWorker.register("/__e2e/previous-sw.js", { scope: "/" });
+			await navigator.serviceWorker.ready;
+			return { scope: registration.scope, scriptURL: registration.active.scriptURL, cacheNames: await caches.keys() };
+		})()`, &seeded, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("install previous service worker and cache: %v", err)
+	}
+	if seeded.Scope != e2eBaseURL+"/" || !strings.HasSuffix(seeded.ScriptURL, "/__e2e/previous-sw.js") || !containsString(seeded.CacheNames, "Casanon-previous-build") {
+		t.Fatalf("previous worker state was not seeded: %+v", seeded)
+	}
+
+	var remaining struct {
+		Registrations int      `json:"registrations"`
+		CacheNames    []string `json:"cacheNames"`
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/"),
+		chromedp.Evaluate(`(async () => {
+			const deadline = Date.now() + 10000;
+			let registrations = [];
+			let cacheNames = [];
+			do {
+				registrations = (await navigator.serviceWorker.getRegistrations()).filter((registration) => registration.scope === location.origin + "/");
+				cacheNames = (await caches.keys()).filter((name) => name.startsWith("Casanon-") || name.startsWith("casanon-"));
+				if (registrations.length === 0 && cacheNames.length === 0) break;
+				await new Promise((resolve) => window.setTimeout(resolve, 100));
+			} while (Date.now() < deadline);
+			return { registrations: registrations.length, cacheNames };
+		})()`, &remaining, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("open ordinary tab and wait for stale-worker cleanup: %v", err)
+	}
+	if remaining.Registrations != 0 || len(remaining.CacheNames) != 0 {
+		t.Fatalf("ordinary tab retained previous worker state: %+v", remaining)
+	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 func siteBrowser(t *testing.T) (context.Context, context.CancelFunc) {

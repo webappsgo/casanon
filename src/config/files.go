@@ -929,6 +929,33 @@ func mergeConfigFile(destination map[string]any, path string) error {
 	return nil
 }
 
+func ReadSecretValues(configDir string) ([]string, error) {
+	values := make(map[string]any)
+	if err := mergeConfigFile(values, filepath.Join(configDir, "secrets.yml")); err != nil {
+		return nil, err
+	}
+	var secrets []string
+	var collect func(any)
+	collect = func(value any) {
+		switch typed := value.(type) {
+		case string:
+			if typed != "" {
+				secrets = append(secrets, typed)
+			}
+		case map[string]any:
+			for _, nested := range typed {
+				collect(nested)
+			}
+		case []any:
+			for _, nested := range typed {
+				collect(nested)
+			}
+		}
+	}
+	collect(values)
+	return secrets, nil
+}
+
 func validateModeLayer(layer map[string]any, document *yaml.Node, filePath string) {
 	server, ok := layer["server"].(map[string]any)
 	if !ok {
@@ -2095,7 +2122,33 @@ func applyFileConfig(cfg *ServerConfig, values map[string]any, args []string) {
 	}
 	cfg.MetricsPrometheusToken = stringValue(nestedMap(metrics, "prometheus")["token"])
 	cfg.MetricsGrafanaToken = stringValue(nestedMap(metrics, "grafana")["token"])
-	cfg.MetricsLokiToken = stringValue(nestedMap(nestedMap(metrics, "loki"), "token")["pull"])
+	loki := nestedMap(metrics, "loki")
+	lokiToken := nestedMap(loki, "token")
+	cfg.MetricsLokiToken = stringValue(lokiToken["pull"])
+	cfg.MetricsLokiPushToken = stringValue(lokiToken["push"])
+	if raw, exists := loki["enabled"]; exists {
+		if enabled, ok := parseConfigBool(raw); ok {
+			cfg.MetricsLokiEnabled = enabled
+		} else {
+			slog.Warn("invalid Loki enabled setting; using default", "key", "metrics.loki.enabled")
+		}
+	}
+	if raw, exists := loki["debug"]; exists {
+		if enabled, ok := parseConfigBool(raw); ok {
+			cfg.MetricsLokiDebug = enabled
+		} else {
+			slog.Warn("invalid Loki debug setting; using default", "key", "metrics.loki.debug")
+		}
+	}
+	cfg.MetricsLokiURL = stringValue(loki["url"])
+	cfg.MetricsLokiTenant = stringValue(loki["tenant"])
+	cfg.MetricsLokiUsername = stringValue(loki["username"])
+	cfg.MetricsLokiPassword = stringValue(loki["password"])
+	cfg.MetricsLokiEnvironment = stringValue(loki["environment"])
+	if cfg.MetricsLokiEnabled && cfg.MetricsLokiURL == "" {
+		slog.Warn("Loki delivery disabled because its push URL is empty", "key", "metrics.loki.url")
+		cfg.MetricsLokiEnabled = false
+	}
 	if cfg.MetricsEnabled && (cfg.MetricsPrometheusToken == "" || cfg.MetricsGrafanaToken == "" || cfg.MetricsLokiToken == "") {
 		slog.Error("metrics service authentication is unavailable", "key", "metrics.*.token")
 	}

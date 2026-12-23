@@ -5,10 +5,12 @@ package e2e
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"fmt"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,11 +25,12 @@ import (
 )
 
 var (
-	e2eBaseURL   string
-	e2eBrowser   string
-	e2eArtifacts string
-	e2eServer    *http.Server
-	e2ePassword  string
+	e2eBaseURL    string
+	e2eBrowser    string
+	e2eArtifacts  string
+	e2eServer     *http.Server
+	e2eHTTPClient *http.Client
+	e2ePassword   string
 )
 
 func TestMain(m *testing.M) {
@@ -78,6 +81,8 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "seed E2E administrator: %v\n", err)
 		os.Exit(1)
 	}
+	tlsServer := httptest.NewUnstartedServer(nil)
+	_ = tlsServer.Listener.Close()
 	listener, err := net.Listen("tcp", fmt.Sprintf("0.0.0.0:%d", port))
 	if err != nil {
 		_ = store.Close()
@@ -87,6 +92,14 @@ func TestMain(m *testing.M) {
 	app := server.New(server.Options{Version: "e2e", AdminPath: "administration", ConfigDir: filepath.Join(e2eArtifacts, "config"), Store: store})
 	app.RefreshHealthSnapshot(context.Background())
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /__e2e/previous-sw.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Service-Worker-Allowed", "/")
+		_, _ = w.Write([]byte(`const CACHE_NAME = "Casanon-previous-build";
+self.addEventListener("install", (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/__e2e/previous-worker", new Response("previous build"))));
+});`))
+	})
 	mux.HandleFunc("GET /__e2e/hero-actions", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write([]byte(`<!doctype html>
@@ -141,8 +154,13 @@ func TestMain(m *testing.M) {
 </html>`))
 	})
 	mux.Handle("/", app)
-	e2eServer = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
-	go func() { _ = e2eServer.Serve(listener) }()
+	tlsServer.Config.Handler = mux
+	tlsServer.Config.ReadHeaderTimeout = 5 * time.Second
+	tlsServer.Listener = listener
+	tlsServer.StartTLS()
+	e2eServer = tlsServer.Config
+	// The suite creates a fresh self-signed certificate for this isolated server.
+	e2eHTTPClient = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
 	code := m.Run()
 	shutdownContext, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

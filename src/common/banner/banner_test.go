@@ -64,6 +64,50 @@ func TestRenderBoxFitsAndRejectsOverflow(t *testing.T) {
 	}
 }
 
+func TestRenderEveryLayout(t *testing.T) {
+	banner := Banner{
+		Groups: [][]Line{{
+			{Icon: "🚀", Plain: "Casanon: 1.0", Fancy: "🚀 Casanon: 1.0"},
+			{Icon: "✅", Plain: "started", Fancy: "✅ started"},
+			{Icon: "🔑", Plain: "token: new-token (shown once)", Fancy: "🔑 token: new-token (shown once)"},
+		}},
+		Micro:      "Casanon https://e.test",
+		SmallToken: "new-token",
+		After:      []string{"Setup URL: https://e.test/setup"},
+	}
+
+	for _, test := range []struct {
+		name  string
+		width int
+		plain bool
+		want  []string
+		avoid []string
+	}{
+		{name: "plain", width: 100, plain: true, want: []string{"Casanon: 1.0", "started", "Setup URL:"}, avoid: []string{"🚀", "✅", "╭"}},
+		{name: "micro", width: 30, want: []string{"Casanon https://e.test", "new-token", "Setup URL:"}, avoid: []string{"🚀", "✅", "╭"}},
+		{name: "lines", width: 50, want: []string{"Casanon: 1.0", "started", "token: new-token", "Setup URL:"}, avoid: []string{"🚀", "✅", "╭"}},
+		{name: "medium", width: 70, want: []string{"🚀 Casanon: 1.0", "✅ started", "token: new-token", "Setup URL:"}, avoid: []string{"╭"}},
+		{name: "boxed", width: 100, want: []string{"╭", "🚀 Casanon: 1.0", "✅ started", "token: new-token", "╰", "Setup URL:"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			got := renderAt(banner, test.width, test.plain, false)
+			for _, value := range test.want {
+				if !strings.Contains(got, value) {
+					t.Errorf("rendered %s layout omits %q: %q", test.name, value, got)
+				}
+			}
+			for _, value := range test.avoid {
+				if strings.Contains(got, value) {
+					t.Errorf("rendered %s layout contains %q: %q", test.name, value, got)
+				}
+			}
+			if strings.Index(got, "Setup URL:") < strings.Index(got, "started") {
+				t.Errorf("setup URL does not follow banner lines: %q", got)
+			}
+		})
+	}
+}
+
 func TestPrintToWritesTheCompleteBannerOnce(t *testing.T) {
 	writer := &writeCounter{}
 	banner := Banner{Groups: [][]Line{{{Plain: "Casanon"}}}}

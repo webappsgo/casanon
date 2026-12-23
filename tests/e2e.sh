@@ -122,18 +122,6 @@ timeout -k 30 "${CASANON_E2E_DOCKER_TIMEOUT}" docker run --rm --no-healthcheck \
 
 timeout -k 30 60 docker network create --internal "${CASANON_E2E_NETWORK}" >/dev/null
 CASANON_E2E_NETWORK_CREATED=1
-CASANON_E2E_CHROME_CREATED=1
-timeout -k 30 "${CASANON_E2E_DOCKER_TIMEOUT}" docker run --detach --no-healthcheck \
-  --name "${CASANON_E2E_CHROME}" --network "${CASANON_E2E_NETWORK}" \
-  --network-alias casanon-e2e-chrome --memory=2g --cpus=2 \
-  chromedp/headless-shell:latest >/dev/null
-CASANON_E2E_BROWSER_IP=$(timeout -k 30 60 docker inspect --format \
-  '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${CASANON_E2E_CHROME}")
-if [[ -z ${CASANON_E2E_BROWSER_IP} ]]; then
-  printf '%s\n' 'Could not determine the Chromium container IP address.' >&2
-  exit 1
-fi
-
 CASANON_E2E_TEST_CREATED=1
 timeout -k 30 "${CASANON_E2E_DOCKER_TIMEOUT}" docker run --detach --no-healthcheck \
   --name "${CASANON_E2E_TEST}" --network "${CASANON_E2E_NETWORK}" \
@@ -146,7 +134,6 @@ timeout -k 30 "${CASANON_E2E_DOCKER_TIMEOUT}" docker run --detach --no-healthche
   -v "${CASANON_E2E_RUN_DIR}:/e2e-artifacts" -w /app \
   -e GOMODCACHE=/usr/local/share/go/pkg/mod \
   -e GOCACHE=/usr/local/share/go/cache -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=0 \
-  -e E2E_BROWSER_ENDPOINT="ws://${CASANON_E2E_BROWSER_IP}:9222" \
   -e E2E_PORT="${CASANON_E2E_PORT}" -e E2E_ARTIFACT_DIR=/e2e-artifacts \
   casjaysdev/go:latest sh -c 'while :; do sleep 3600; done' >/dev/null
 CASANON_E2E_TEST_IP=$(timeout -k 30 60 docker inspect --format \
@@ -155,8 +142,22 @@ if [[ -z ${CASANON_E2E_TEST_IP} ]]; then
   printf '%s\n' 'Could not determine the E2E test container IP address.' >&2
   exit 1
 fi
+
+CASANON_E2E_CHROME_CREATED=1
+timeout -k 30 "${CASANON_E2E_DOCKER_TIMEOUT}" docker run --detach --no-healthcheck \
+  --name "${CASANON_E2E_CHROME}" --network "${CASANON_E2E_NETWORK}" \
+  --network-alias casanon-e2e-chrome --memory=2g --cpus=2 \
+  chromedp/headless-shell:latest --ignore-certificate-errors >/dev/null
+CASANON_E2E_BROWSER_IP=$(timeout -k 30 60 docker inspect --format \
+  '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "${CASANON_E2E_CHROME}")
+if [[ -z ${CASANON_E2E_BROWSER_IP} ]]; then
+  printf '%s\n' 'Could not determine the Chromium container IP address.' >&2
+  exit 1
+fi
+
 timeout -k 30 "${CASANON_E2E_TIMEOUT}" docker exec \
-  -e E2E_BASE_URL="http://${CASANON_E2E_TEST_IP}:${CASANON_E2E_PORT}" \
+  -e E2E_BROWSER_ENDPOINT="ws://${CASANON_E2E_BROWSER_IP}:9222" \
+  -e E2E_BASE_URL="https://${CASANON_E2E_TEST_IP}:${CASANON_E2E_PORT}" \
   "${CASANON_E2E_TEST}" sh -c \
   'set -e; go test -count=1 -tags=e2e ./tests/e2e/...'
 

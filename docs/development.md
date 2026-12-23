@@ -79,22 +79,25 @@ Alpine package installation retries three times to tolerate transient mirror
 DNS failures; a persistent package or network failure still fails the test.
 Health assertions treat an omitted `enabled` boolean as `false`.
 
-Run the focused browser-based hero layout check separately. It is an on-demand
-check and is not part of `make test`:
+Run the browser-based E2E suite separately. It is an on-demand check and is not
+part of `make test`:
 
 ```bash
 tests/e2e.sh
 ```
 
 The runner warms the Go module cache in Docker before creating an internal
-Docker network for the Chromium sidecar and Go test container. It checks the
-homepage hero and an action-bearing fixture at the project's mobile, tablet,
-desktop, and wide breakpoint widths from 320 to 1920 pixels. Go module/build
-caches and per-run artifacts stay under the project-scoped temporary directory.
-The runner removes its sidecar, test container, and network on exit. Failure
-screenshots and page HTML are retained for diagnosis; successful run artifacts
-are removed. This focused geometry check does not yet cover the complete
-three-tier, all-page E2E requirements in AI.md.
+Docker network for the Chromium sidecar and Go test container. It exercises
+server-rendered responses, no-JavaScript login workflows, full-browser route
+and theme behavior, responsive hero layouts from 320 to 1920 pixels, and
+ordinary-tab cleanup of a previous service worker and its caches. The test
+server uses an ephemeral HTTPS certificate so Chromium exposes service-worker
+APIs; certificate checks are ignored only in the isolated browser sidecar. Go
+module/build caches and per-run artifacts stay under the project-scoped
+temporary directory. The runner removes its sidecar, test container, and
+network on exit. Failure screenshots and page HTML are retained for diagnosis;
+successful run artifacts are removed. Broader installed-app, shared-profile,
+and offline-cache E2E scenarios remain unfinished.
 The E2E runner uses the same `PROJECT_TMP_DIR`, `GO_CACHE`, `GO_BUILD`,
 `DOCKER_TIMEOUT`, `DOCKER_MEM`, and `DOCKER_CPUS` overrides. Its browser test timeout defaults to 1800 seconds and can be overridden with
 `CASANON_E2E_TIMEOUT` in seconds.

@@ -568,7 +568,7 @@ source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 | `metrics.duration_buckets` | `[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]` | Increasing positive HTTP latency histogram bounds in seconds. |
 | `metrics.size_buckets` | `[100, 1000, 10000, 100000, 1000000, 10000000]` | Increasing positive HTTP request/response histogram bounds in bytes. |
 | `metrics.loki.enabled` | `false` | Enables asynchronous outbound Loki log delivery; requires the full push URL below. |
-| `metrics.loki.url` | `""` | Full URL ending in `/loki/api/v1/push`; HTTP is limited to loopback/private hosts. |
+| `metrics.loki.url` | `""` | HTTPS URL ending in `/loki/api/v1/push`; the host must resolve only to public addresses. |
 | `metrics.loki.debug` | `false` | Also sends debug records when debug logging is active. |
 | `metrics.loki.tenant` | `""` | Optional tenant sent as `X-Scope-OrgID`. |
 | `metrics.loki.environment` | `""` | Optional low-cardinality `environment` stream label. |
@@ -576,8 +576,8 @@ source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 | `metrics.loki.username` / `metrics.loki.password` | `""` | Optional paired Basic credentials, stored in `secrets.yml`; use instead of the push token. |
 
 The Loki sink batches up to 1,000 log records and flushes once per second. Its
-10,000-record queue never blocks application logging; a full queue drops the
-newest record. The service label is the project name, and level is the only
+10,000-record pending queue, including a batch in delivery, never blocks
+application logging; a full queue drops the newest record. The service label is the project name, and level is the only
 other automatic label. `/server/metrics/loki` reports local delivery state
 without contacting the collector or returning log content, URL, or credentials.
 The outbound push credential and the generated `metrics.loki.token.pull`

@@ -40,7 +40,8 @@ var postgresIgnoreInsert = regexp.MustCompile(`(?i)\bINSERT\s+OR\s+IGNORE\s+INTO
 var postgresCreateTable = regexp.MustCompile(`(?is)^\s*CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)\s*\(`)
 var postgresFirstIdentifier = regexp.MustCompile(`^\s*([a-z_][a-z0-9_]*)\s+(.+)$`)
 var postgresNativeConnection = regexp.MustCompile(`(?i)(^|\s)(host|hostaddr|dbname|user)\s*=`)
-var postgresTableName = regexp.MustCompile(`(?i)\b(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|ALTER\s+TABLE\s+|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?|INSERT\s+INTO\s+|UPDATE\s+|DELETE\s+FROM\s+|FROM\s+|JOIN\s+|REFERENCES\s+)([a-z_][a-z0-9_]*)`)
+var postgresTableName = regexp.MustCompile(`(?i)\b(CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|ALTER\s+TABLE\s+|DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?|INSERT\s+INTO\s+|DELETE\s+FROM\s+|FROM\s+|JOIN\s+|REFERENCES\s+)([a-z_][a-z0-9_]*)`)
+var postgresUpdateTable = regexp.MustCompile(`(?i)^\s*(UPDATE\s+)([a-z_][a-z0-9_]*)`)
 var postgresIndexTable = regexp.MustCompile(`(?i)\b(CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?[a-z_][a-z0-9_]*\s+ON\s+)([a-z_][a-z0-9_]*)`)
 var postgresIndexName = regexp.MustCompile(`(?i)\b(CREATE\s+(?:UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?)(idx_[a-z0-9_]+)`)
 var postgresNoCase = regexp.MustCompile(`(?i)\b([a-z_][a-z0-9_.]*)\s*=\s*(\$[0-9]+)\s+COLLATE\s+NOCASE\b`)
@@ -248,6 +249,13 @@ func postgresSQL(query, prefix string) string {
 	}
 	query = postgresTableName.ReplaceAllStringFunc(query, func(match string) string {
 		parts := postgresTableName.FindStringSubmatch(match)
+		if len(parts) != 3 {
+			return match
+		}
+		return parts[1] + postgresPrefixedTable(parts[2], prefix)
+	})
+	query = postgresUpdateTable.ReplaceAllStringFunc(query, func(match string) string {
+		parts := postgresUpdateTable.FindStringSubmatch(match)
 		if len(parts) != 3 {
 			return match
 		}

@@ -386,6 +386,26 @@ func TestSchemaIndexDetection(t *testing.T) {
 	}
 }
 
+func TestRemoteUniqueIndexesMatchDatabaseNamespace(t *testing.T) {
+	for _, test := range []struct {
+		prefix string
+		want   []string
+	}{
+		{prefix: "srv_", want: []string{"idx_ip_blocks_active_network"}},
+		{prefix: "usr_", want: []string{"idx_tokens_owner_name", "idx_admins_email"}},
+	} {
+		indexes := remoteUniqueIndexes(test.prefix)
+		if len(indexes) != len(test.want) {
+			t.Fatalf("remoteUniqueIndexes(%q) returned %d indexes, want %d", test.prefix, len(indexes), len(test.want))
+		}
+		for index := range test.want {
+			if indexes[index].name != test.want[index] || indexes[index].prefix != test.prefix {
+				t.Errorf("remoteUniqueIndexes(%q)[%d] = %#v, want name %q and prefix %q", test.prefix, index, indexes[index], test.want[index], test.prefix)
+			}
+		}
+	}
+}
+
 func TestAdminSessionConstraintMigrationCreatesVerifiedSnapshot(t *testing.T) {
 	ctx := context.Background()
 	dataDir := t.TempDir()

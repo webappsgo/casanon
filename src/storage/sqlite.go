@@ -530,7 +530,10 @@ func (s *Store) migrate(ctx context.Context) error {
 		if err := ensureLoginTokenNames(ctx, s.usersWrite); err != nil {
 			return err
 		}
-		if err := ensureRemoteUniqueIndexes(ctx, s.driver, s.usersWrite); err != nil {
+		if err := ensureRemoteUniqueIndexes(ctx, s.driver, s.serverWrite, "srv_"); err != nil {
+			return err
+		}
+		if err := ensureRemoteUniqueIndexes(ctx, s.driver, s.usersWrite, "usr_"); err != nil {
 			return err
 		}
 		if err := executeSchemaIndexes(ctx, s.serverWrite, s.usersWrite, s.driver, s.remote, serverIndexes, userIndexes); err != nil {
@@ -728,12 +731,37 @@ func (s *Store) CleanupLibSQLPremigrationSnapshots(ctx context.Context, cutoff t
 	return nil
 }
 
-func ensureRemoteUniqueIndexes(ctx context.Context, driverName string, db *sql.DB) error {
+type remoteUniqueIndex struct {
+	name      string
+	prefix    string
+	statement string
+}
+
+func remoteUniqueIndexes(prefix string) []remoteUniqueIndex {
+	indexes := []remoteUniqueIndex{
+		{"idx_tokens_owner_name", "usr_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_tokens_owner_name ON tokens(owner_type, owner_id, name)`},
+		{"idx_admins_email", "usr_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_email ON admins(email_normalized)`},
+		{"idx_ip_blocks_active_network", "srv_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_ip_blocks_active_network ON ip_blocks(network) WHERE released_at IS NULL`},
+	}
+	filtered := make([]remoteUniqueIndex, 0, len(indexes))
+	for _, index := range indexes {
+		if index.prefix == prefix {
+			filtered = append(filtered, index)
+		}
+	}
+	return filtered
+}
+
+func ensureRemoteUniqueIndexes(ctx context.Context, driverName string, db *sql.DB, prefix string) error {
 	if driverName == "mysql" {
-		for _, column := range []struct{ table, name, definition string }{
-			{"usr_admins", "email_normalized", `VARCHAR(255) GENERATED ALWAYS AS (LOWER(email)) STORED`},
-			{"srv_ip_blocks", "active_network", `VARCHAR(255) GENERATED ALWAYS AS (CASE WHEN released_at IS NULL THEN network ELSE NULL END) STORED`},
-		} {
+		columns := []struct{ table, name, definition, prefix string }{
+			{"usr_admins", "email_normalized", `VARCHAR(255) GENERATED ALWAYS AS (LOWER(email)) STORED`, "usr_"},
+			{"srv_ip_blocks", "active_network", `VARCHAR(255) GENERATED ALWAYS AS (CASE WHEN released_at IS NULL THEN network ELSE NULL END) STORED`, "srv_"},
+		}
+		for _, column := range columns {
+			if column.prefix != prefix {
+				continue
+			}
 			columns, err := mysqlTableColumnNames(ctx, db, column.table)
 			if err != nil {
 				return fmt.Errorf("inspect MySQL %s: %w", column.table, err)
@@ -746,9 +774,12 @@ func ensureRemoteUniqueIndexes(ctx context.Context, driverName string, db *sql.D
 		}
 	}
 	if driverName == "mssql" {
-		for _, column := range []struct{ table, name, definition string }{
-			{"usr_admins", "email_normalized", `AS (LOWER([email])) PERSISTED`},
+		for _, column := range []struct{ table, name, definition, prefix string }{
+			{"usr_admins", "email_normalized", `AS (LOWER([email])) PERSISTED`, "usr_"},
 		} {
+			if column.prefix != prefix {
+				continue
+			}
 			columns, err := mssqlTableColumnNames(ctx, db, column.table)
 			if err != nil {
 				return fmt.Errorf("inspect SQL Server %s: %w", column.table, err)
@@ -761,11 +792,7 @@ func ensureRemoteUniqueIndexes(ctx context.Context, driverName string, db *sql.D
 			}
 		}
 	}
-	for _, index := range []struct{ name, prefix, statement string }{
-		{"idx_tokens_owner_name", "usr_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_tokens_owner_name ON tokens(owner_type, owner_id, name)`},
-		{"idx_admins_email", "usr_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_admins_email ON admins(email_normalized)`},
-		{"idx_ip_blocks_active_network", "srv_", `CREATE UNIQUE INDEX IF NOT EXISTS idx_ip_blocks_active_network ON ip_blocks(network) WHERE released_at IS NULL`},
-	} {
+	for _, index := range remoteUniqueIndexes(prefix) {
 		exists, err := remoteIndexExists(ctx, driverName, db, index.prefix+index.name)
 		if err != nil {
 			return fmt.Errorf("inspect %s index %s: %w", driverName, index.name, err)
@@ -792,7 +819,7 @@ func remoteIndexExists(ctx context.Context, driverName string, db *sql.DB, name 
 	var query string
 	switch driverName {
 	case "postgres":
-		query = `SELECT COUNT(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = ?`
+		query = `SELECT COUNT(*) FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() AND indexname = ?`
 	case "mysql":
 		query = `SELECT COUNT(*) FROM information_schema.statistics WHERE table_schema = DATABASE() AND index_name = ?`
 	case "mssql":

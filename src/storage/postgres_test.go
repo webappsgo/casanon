@@ -14,6 +14,24 @@ func TestPostgresSQLRewritesRoleTablesAndParameters(t *testing.T) {
 	}
 }
 
+func TestPostgresSQLKeepsCatalogIndexLookupUnprefixed(t *testing.T) {
+	query := `SELECT COUNT(*) FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() AND indexname = ?`
+	got := postgresSQL(query, "usr_")
+	want := `SELECT COUNT(*) FROM pg_catalog.pg_indexes WHERE schemaname = current_schema() AND indexname = $1`
+	if got != want {
+		t.Fatalf("postgresSQL() = %q, want %q", got, want)
+	}
+}
+
+func TestPostgresSQLDoesNotPrefixUpsertUpdateKeyword(t *testing.T) {
+	query := `INSERT INTO scheduler_tasks (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name`
+	got := postgresSQL(query, "srv_")
+	want := `INSERT INTO srv_scheduler_tasks (id, name) VALUES ($1, $2) ON CONFLICT(id) DO UPDATE SET name = excluded.name`
+	if got != want {
+		t.Fatalf("postgresSQL() = %q, want %q", got, want)
+	}
+}
+
 func TestPostgresSQLDoesNotPrefixJoinAliases(t *testing.T) {
 	query := `SELECT a.id FROM admins a JOIN invitations i ON a.id = i.admin_id`
 	got := postgresSQL(query, "usr_")

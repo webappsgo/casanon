@@ -110,7 +110,7 @@ while [ "$CASANON_IMAGE_CONTRACT_ATTEMPT" -lt 180 ]; do
       CASANON_IMAGE_CONTRACT_MARKER=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
       docker exec -e "CASANON_MARKER=$CASANON_IMAGE_CONTRACT_MARKER" \
         "$CASANON_IMAGE_CONTRACT_NAME" bash -c \
-        'export PGPASSWORD="$(</data/db/postgres/app-password)"; /usr/local/lib/postgresql-bin/psql -h /run/postgresql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c "CREATE TABLE casanon_image_contract_marker (marker text PRIMARY KEY)" && /usr/local/lib/postgresql-bin/psql -h /run/postgresql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c "INSERT INTO casanon_image_contract_marker VALUES ('"$CASANON_MARKER"')"' ||
+        'export PGPASSWORD="$(</data/db/postgres/app-password)"; /usr/local/lib/postgresql-bin/psql -h /run/postgresql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -c "CREATE TABLE casanon_image_contract_marker (marker text PRIMARY KEY)" && printf "INSERT INTO casanon_image_contract_marker VALUES ('\''%s'\'');\n" "$CASANON_MARKER" | /usr/local/lib/postgresql-bin/psql -h /run/postgresql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1' ||
         __fail "could not store the AIO restart persistence marker"
       docker restart --time 10 "$CASANON_IMAGE_CONTRACT_NAME" >/dev/null ||
         __fail "AIO image $CASANON_IMAGE_CONTRACT_IMAGE did not restart"

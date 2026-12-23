@@ -260,7 +260,6 @@
         });
         window.clearTimeout(timeout);
         formSubmitting = false;
-        hasDirtyForm = false;
         const responseBuild = response.headers.get("X-Build");
         if (renderedBuild && responseBuild && responseBuild !== renderedBuild) {
           window.location.reload();
@@ -273,6 +272,8 @@
         }
 
         setFormBusy(form, false);
+        hasDirtyForm = false;
+        window.dispatchEvent(new Event("casanon:form-safe"));
         document.documentElement.classList.remove("theme-dark", "theme-light", "theme-auto");
         document.documentElement.classList.add(`theme-${requestedTheme}`);
         const nextTheme = requestedTheme === "dark" ? "light" : requestedTheme === "light" ? "auto" : "dark";
@@ -322,42 +323,67 @@
     });
   }
 
-  if ("serviceWorker" in navigator) {
-    const appCachePrefixes = ["Casanon-", "casanon-"];
-    const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
-    const workerRequired = document.querySelector('meta[name="service-worker"][content="required"]') !== null;
-    const removeServiceWorkers = async () => {
+  const appCachePrefixes = ["Casanon-", "casanon-"];
+  const isInstalledApp = () => window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+  const workerRequired = document.querySelector('meta[name="service-worker"][content="required"]') !== null;
+  const removeServiceWorkers = async () => {
+    if (navigator.serviceWorker?.getRegistrations) {
       try {
         const rootScope = new URL("/", window.location.origin).href;
         const registrations = await navigator.serviceWorker.getRegistrations();
         await Promise.all(registrations.filter((registration) => registration.scope === rootScope).map((registration) => registration.unregister()));
-        const names = await caches.keys();
-        await Promise.all(names.filter((name) => appCachePrefixes.some((prefix) => name.startsWith(prefix))).map((name) => caches.delete(name)));
       } catch {
-        // Storage can be unavailable; public pages remain usable without offline caches.
+        // Registration storage can be unavailable; cache cleanup still runs.
       }
-    };
-    if (!isInstalledApp() && !workerRequired) {
-      window.addEventListener("load", () => removeServiceWorkers(), { once: true });
     }
-    if (isInstalledApp() || workerRequired) {
+    if (window.caches?.keys) {
+      try {
+        const names = await window.caches.keys();
+        await Promise.all(names.filter((name) => appCachePrefixes.some((prefix) => name.startsWith(prefix))).map((name) => window.caches.delete(name)));
+      } catch {
+        // Cache Storage can be unavailable; public pages remain usable without offline caches.
+      }
+    }
+  };
+  if (!isInstalledApp() && !workerRequired) {
+    window.addEventListener("load", () => removeServiceWorkers(), { once: true });
+  }
+  if ("serviceWorker" in navigator && (isInstalledApp() || workerRequired)) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let updateAccepted = false;
     let reloading = false;
     let waitingRegistration = null;
     let activeRegistration = null;
+    let ignoreLateControllerChange = false;
+    const workerReloadGuard = "casanon-worker-update-reload";
+    try {
+      ignoreLateControllerChange = window.sessionStorage.getItem(workerReloadGuard) === "1";
+      window.sessionStorage.removeItem(workerReloadGuard);
+    } catch {
+      // Session storage is optional; the per-page reload guard still applies.
+    }
 
     const reloadOnce = () => {
       if (reloading) return;
       reloading = true;
+      if (updateAccepted) {
+        try {
+          window.sessionStorage.setItem(workerReloadGuard, "1");
+        } catch {
+          // Session storage is optional; the per-page reload guard still applies.
+        }
+      }
       window.location.reload();
     };
 
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (updateAccepted) {
         reloadOnce();
+      } else if (ignoreLateControllerChange) {
+        return;
       } else if (hadController) {
-        if (hasDirtyForm || formSubmitting) showUpdateNotification(activeRegistration);
+        if (!isInstalledApp() && (hasDirtyForm || formSubmitting)) waitingRegistration = activeRegistration;
+        else if (isInstalledApp() && (hasDirtyForm || formSubmitting)) showUpdateNotification(activeRegistration);
         else reloadOnce();
       }
     });
@@ -391,15 +417,42 @@
     };
 
     const hasActiveForm = () => hasDirtyForm || formSubmitting;
+    const activateWaitingWorkerWhenSafe = () => {
+      if (!isInstalledApp() && !hasActiveForm() && waitingRegistration) activateWaitingWorker(waitingRegistration);
+    };
+    window.addEventListener("casanon:form-safe", activateWaitingWorkerWhenSafe);
+
+    const activateWaitingWorker = (registration) => {
+      updateAccepted = true;
+      const waitingWorker = registration?.waiting;
+      if (!waitingWorker) {
+        reloadOnce();
+        return;
+      }
+      waitingWorker.postMessage({ type: "SKIP_WAITING" });
+      window.setTimeout(reloadOnce, 5000);
+    };
+
+    const observedWorkers = new WeakSet();
+    const observeInstallingWorker = (registration) => {
+      const worker = registration.installing;
+      if (!worker || observedWorkers.has(worker)) return;
+      observedWorkers.add(worker);
+      const workerInstalled = () => {
+        if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateNotification(registration);
+      };
+      worker.addEventListener("statechange", workerInstalled);
+      workerInstalled();
+    };
 
     const showUpdateNotification = (registration) => {
-      if (!isInstalledApp() && !hasActiveForm()) {
-        registration.waiting?.postMessage({ type: "SKIP_WAITING" });
+      waitingRegistration = registration;
+      if (!isInstalledApp()) {
+        if (!hasActiveForm()) activateWaitingWorker(registration);
         return;
       }
       const dock = document.getElementById("banner-dock");
       if (!dock || dock.querySelector("[data-update-banner]")) return;
-      waitingRegistration = registration;
       const banner = document.createElement("div");
       banner.className = "site-banner site-banner-info";
       banner.setAttribute("data-update-banner", "");
@@ -424,13 +477,7 @@
     };
 
     const updateApp = (registration) => {
-      updateAccepted = true;
-      if (!registration) {
-        reloadOnce();
-        return;
-      }
-      registration.waiting?.postMessage({ type: "SKIP_WAITING" });
-      window.setTimeout(reloadOnce, 5000);
+      activateWaitingWorker(registration);
     };
 
     window.addEventListener("load", async () => {
@@ -441,13 +488,11 @@
         postOfflineVariant(registration);
         registration.update().catch(() => {});
         navigator.serviceWorker.ready.then(postOfflineVariant).catch(() => {});
-        if (registration.waiting) showUpdateNotification(registration);
         registration.addEventListener("updatefound", () => {
-          const worker = registration.installing;
-          worker?.addEventListener("statechange", () => {
-            if (worker.state === "installed" && navigator.serviceWorker.controller) showUpdateNotification(registration);
-          });
+          observeInstallingWorker(registration);
         });
+        if (registration.waiting) activateWaitingWorker(registration);
+        else observeInstallingWorker(registration);
         window.setInterval(() => registration.update().catch(() => {}), 60 * 60 * 1000);
         document.addEventListener("visibilitychange", () => {
           if (document.visibilityState === "visible") registration.update().catch(() => {});
@@ -457,7 +502,6 @@
         // Service worker support is optional; the server-rendered site remains usable.
       }
     });
-    }
   }
 
   document.querySelectorAll("[data-geoip-preset]").forEach((select) => {

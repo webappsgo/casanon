@@ -98,7 +98,50 @@ func TestMain(m *testing.M) {
 		_, _ = w.Write([]byte(`const CACHE_NAME = "Casanon-previous-build";
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/__e2e/previous-worker", new Response("previous build"))));
+});
+self.addEventListener("activate", (event) => {
+  event.waitUntil(self.clients.claim());
 });`))
+	})
+	mux.HandleFunc("GET /__e2e/next-sw.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/javascript; charset=utf-8")
+		w.Header().Set("Service-Worker-Allowed", "/")
+		_, _ = w.Write([]byte(`self.addEventListener("install", (event) => {
+  event.waitUntil(new Promise((resolve) => setTimeout(resolve, 4000)));
+});
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") self.skipWaiting();
+});`))
+	})
+	mux.HandleFunc("GET /__e2e/pwa-form", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="service-worker" content="required">
+  <title>PWA form fixture</title>
+  <link rel="stylesheet" href="/static/css/common.css">
+  <link rel="stylesheet" href="/static/css/components.css">
+</head>
+<body>
+  <main class="site-main">
+    <div class="container">
+      <header class="page-header page-header--hero stack">
+        <h1 class="page-title">PWA form fixture</h1>
+      </header>
+      <form id="pwa-form" method="post" action="/__e2e/submit">
+        <label for="pwa-edit">Unsaved value</label>
+        <input id="pwa-edit" name="value">
+        <button class="btn btn-primary" type="submit">Save</button>
+      </form>
+    </div>
+  </main>
+  <div id="banner-dock" data-update-available="Update available" data-update-now="Update now" data-update-later="Later"></div>
+  <script src="/static/js/app.js" defer></script>
+</body>
+</html>`))
 	})
 	mux.HandleFunc("GET /__e2e/hero-actions", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")

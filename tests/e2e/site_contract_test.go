@@ -15,6 +15,7 @@ import (
 
 	"github.com/chromedp/cdproto/emulation"
 	"github.com/chromedp/cdproto/network"
+	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/runtime"
 	"github.com/chromedp/chromedp"
 )
@@ -387,6 +388,218 @@ func TestOrdinaryTabRemovesPreviousServiceWorkerAndCaches(t *testing.T) {
 	if remaining.Registrations != 0 || len(remaining.CacheNames) != 0 {
 		t.Fatalf("ordinary tab retained previous worker state: %+v", remaining)
 	}
+	if err := addPageStartScript(ctx, `Object.defineProperty(navigator, "standalone", { configurable: true, value: true });`); err != nil {
+		t.Fatalf("prepare installed-app launch: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Navigate(e2eBaseURL+"/server/about")); err != nil {
+		t.Fatalf("launch installed app after ordinary-tab cleanup: %v", err)
+	}
+	var reinstalled struct {
+		Scope     string `json:"scope"`
+		ScriptURL string `json:"scriptURL"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(2*time.Second)); err != nil {
+		t.Fatalf("wait for installed-app worker registration: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`navigator.serviceWorker.getRegistration("/").then((registration) => ({ scope: registration?.scope || "", scriptURL: registration?.active?.scriptURL || "", installed: navigator.standalone === true }))`, &reinstalled, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("check installed-app worker registration: %v", err)
+	}
+	if reinstalled.Scope != e2eBaseURL+"/" || !strings.HasSuffix(reinstalled.ScriptURL, "/sw.js") {
+		t.Fatalf("installed app did not register the current worker after tab cleanup: %+v", reinstalled)
+	}
+}
+
+func TestOrdinaryTabClearsCachesWithoutServiceWorkerSupport(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/about"),
+		chromedp.Evaluate(`caches.open("Casanon-no-worker-cache").then((cache) => cache.put("/__e2e/cache", new Response("stale")))`, nil, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("seed cache without a worker: %v", err)
+	}
+	if err := addPageStartScript(ctx, `Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: undefined });`); err != nil {
+		t.Fatalf("disable Service Worker API for page: %v", err)
+	}
+	var remaining []string
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/about"),
+		chromedp.Evaluate(`(async () => {
+			const deadline = Date.now() + 10000;
+			let names = await caches.keys();
+			while (names.includes("Casanon-no-worker-cache") && Date.now() < deadline) {
+				await new Promise((resolve) => window.setTimeout(resolve, 100));
+				names = await caches.keys();
+			}
+			return names.filter((name) => name === "Casanon-no-worker-cache");
+		})()`, &remaining, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("open ordinary tab without Service Worker API: %v", err)
+	}
+	if len(remaining) != 0 {
+		t.Fatalf("ordinary tab retained caches without Service Worker API: %v", remaining)
+	}
+}
+
+func TestOrdinaryRequiredTabDefersWorkerUpdateUntilNextLoad(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/about"),
+		chromedp.Evaluate(`(async () => {
+			const registration = await navigator.serviceWorker.register("/__e2e/previous-sw.js", { scope: "/" });
+			await navigator.serviceWorker.ready;
+			return registration.active.scriptURL;
+		})()`, nil, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("install prior worker: %v", err)
+	}
+	if err := addPageStartScript(ctx, `
+		const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+		navigator.serviceWorker.register = (_script, options) => register("/__e2e/next-sw.js", options);
+		window.name = String((Number(window.name) || 0) + 1);
+	`); err != nil {
+		t.Fatalf("prepare required-worker fixture: %v", err)
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/__e2e/pwa-form"),
+		chromedp.Evaluate(`(() => {
+			const input = document.querySelector("#pwa-edit");
+			input.value = "unsaved";
+			input.dispatchEvent(new Event("input", { bubbles: true }));
+		})()`, nil),
+	); err != nil {
+		t.Fatalf("open required-worker form and make it dirty: %v", err)
+	}
+	var dirtyState struct {
+		Waiting bool `json:"waiting"`
+		Banner  bool `json:"banner"`
+		Loads   int  `json:"loads"`
+	}
+	if err := chromedp.Run(ctx,
+		chromedp.Evaluate(`(async () => {
+			const deadline = Date.now() + 15000;
+			let registration = await navigator.serviceWorker.getRegistration("/");
+			while (!registration?.waiting && Date.now() < deadline) {
+				await new Promise((resolve) => window.setTimeout(resolve, 100));
+				registration = await navigator.serviceWorker.getRegistration("/");
+			}
+			return { waiting: Boolean(registration?.waiting), banner: Boolean(document.querySelector("[data-update-banner]")), loads: Number(window.name) };
+		})()`, &dirtyState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("wait for updated worker while form is dirty: %v", err)
+	}
+	if !dirtyState.Waiting || dirtyState.Banner || dirtyState.Loads != 1 {
+		t.Fatalf("dirty ordinary page did not defer its worker update: %+v", dirtyState)
+	}
+	var activeState struct {
+		Waiting bool   `json:"waiting"`
+		Active  string `json:"active"`
+		Banner  bool   `json:"banner"`
+		Loads   int    `json:"loads"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Navigate(e2eBaseURL+"/__e2e/pwa-form")); err != nil {
+		t.Fatalf("navigate to clean page before worker activation: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(2*time.Second)); err != nil {
+		t.Fatalf("wait for ordinary page reload after worker activation: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`navigator.serviceWorker.getRegistration("/").then((registration) => ({ waiting: Boolean(registration?.waiting), active: registration?.active?.scriptURL || "", banner: Boolean(document.querySelector("[data-update-banner]")), loads: Number(window.name) }))`, &activeState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("load clean page and wait for worker activation: %v", err)
+	}
+	if activeState.Waiting || !strings.HasSuffix(activeState.Active, "/__e2e/next-sw.js") || activeState.Banner || activeState.Loads != 3 {
+		t.Fatalf("waiting worker was not activated and reloaded once: %+v", activeState)
+	}
+}
+
+func TestInstalledAppPromptsForWorkerThatFinishesInstalling(t *testing.T) {
+	ctx, cancel := siteBrowser(t)
+	defer cancel()
+	if err := chromedp.Run(ctx,
+		chromedp.Navigate(e2eBaseURL+"/server/about"),
+		chromedp.Evaluate(`(async () => {
+			await navigator.serviceWorker.register("/__e2e/previous-sw.js", { scope: "/" });
+			await navigator.serviceWorker.ready;
+		})()`, nil, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+			return params.WithAwaitPromise(true)
+		}),
+	); err != nil {
+		t.Fatalf("install prior worker: %v", err)
+	}
+	if err := addPageStartScript(ctx, `
+		Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+		const firstInstalledLoad = Number(window.name) === 0;
+		const register = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+		navigator.serviceWorker.register = (_script, options) => register(firstInstalledLoad ? "/__e2e/previous-sw.js" : "/__e2e/next-sw.js", options).then((registration) => {
+			window.__e2eUpdateFound = 0;
+			window.__e2eWorkerState = "";
+			registration.addEventListener("updatefound", () => {
+				window.__e2eUpdateFound += 1;
+				registration.installing?.addEventListener("statechange", (event) => { window.__e2eWorkerState = event.target.state; });
+			});
+			if (firstInstalledLoad) window.setTimeout(() => register("/__e2e/next-sw.js", options), 500);
+			return registration;
+		});
+		window.name = String((Number(window.name) || 0) + 1);
+	`); err != nil {
+		t.Fatalf("prepare installed-app worker update: %v", err)
+	}
+	var waitingState struct {
+		Waiting     bool   `json:"waiting"`
+		Installing  bool   `json:"installing"`
+		Banner      bool   `json:"banner"`
+		Installed   bool   `json:"installed"`
+		Controlled  bool   `json:"controlled"`
+		UpdateFound int    `json:"updateFound"`
+		WorkerState string `json:"workerState"`
+		Loads       int    `json:"loads"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Navigate(e2eBaseURL+"/__e2e/pwa-form")); err != nil {
+		t.Fatalf("open installed-app update fixture: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(5*time.Second)); err != nil {
+		t.Fatalf("wait for installed-app update fixture: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`navigator.serviceWorker.getRegistration("/").then((registration) => ({ waiting: Boolean(registration?.waiting), installing: Boolean(registration?.installing), banner: Boolean(document.querySelector("[data-update-banner]")), installed: navigator.standalone === true, controlled: Boolean(navigator.serviceWorker.controller), updateFound: Number(window.__e2eUpdateFound), workerState: String(window.__e2eWorkerState), loads: Number(window.name) }))`, &waitingState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("inspect installed-app update fixture: %v", err)
+	}
+	if !waitingState.Waiting || !waitingState.Banner || waitingState.Loads != 1 {
+		t.Fatalf("installed app did not show a prompt for the new waiting worker: %+v", waitingState)
+	}
+	var activeState struct {
+		Waiting bool   `json:"waiting"`
+		Active  string `json:"active"`
+		Banner  bool   `json:"banner"`
+		Loads   int    `json:"loads"`
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`document.querySelector("[data-update-banner] button.btn-primary")?.click()`, nil)); err != nil {
+		t.Fatalf("click installed-app update: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Sleep(2*time.Second)); err != nil {
+		t.Fatalf("wait for installed-app page reload after accepting update: %v", err)
+	}
+	if err := chromedp.Run(ctx, chromedp.Evaluate(`navigator.serviceWorker.getRegistration("/").then((registration) => ({ waiting: Boolean(registration?.waiting), active: registration?.active?.scriptURL || "", banner: Boolean(document.querySelector("[data-update-banner]")), loads: Number(window.name) }))`, &activeState, func(params *runtime.EvaluateParams) *runtime.EvaluateParams {
+		return params.WithAwaitPromise(true)
+	})); err != nil {
+		t.Fatalf("accept installed-app update: %v", err)
+	}
+	if activeState.Waiting || !strings.HasSuffix(activeState.Active, "/__e2e/next-sw.js") || activeState.Banner || activeState.Loads != 2 {
+		t.Fatalf("installed app did not hand over to the accepted worker once: %+v", activeState)
+	}
 }
 
 func containsString(values []string, want string) bool {
@@ -410,4 +623,11 @@ func siteBrowser(t *testing.T) (context.Context, context.CancelFunc) {
 		t.Fatalf("connect to headless Chromium: %v", err)
 	}
 	return browser, func() { cancelBrowser(); cancelAllocator(); cancelParent() }
+}
+
+func addPageStartScript(ctx context.Context, source string) error {
+	return chromedp.Run(ctx, chromedp.ActionFunc(func(ctx context.Context) error {
+		_, err := page.AddScriptToEvaluateOnNewDocument(source).Do(ctx)
+		return err
+	}))
 }

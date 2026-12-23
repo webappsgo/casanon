@@ -197,7 +197,11 @@ release-assets:
       printf '%s\n' "$VERSION" > version.txt
       printf 'RELEASE_VERSION=%s\n' "$VERSION" > release.env
       tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-        --exclude='.forgejo' --exclude='casanon-*' --exclude='version.txt' \
+        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+        --exclude='.claude/backups' --exclude='.claude/cache' \
+        --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+        --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+        --exclude='casanon-*' --exclude='version.txt' \
         --exclude='sha256.txt' --exclude='sha512.txt' \
         -czf "${PROJECT_NAME}-${VERSION}-source.tar.gz" .
       git fetch --quiet --tags
@@ -311,7 +315,11 @@ release-assets:beta:
       printf '%s\n' "$VERSION" > version.txt
       printf 'RELEASE_VERSION=%s\n' "$VERSION" > release.env
       tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-        --exclude='.forgejo' --exclude='casanon-*' --exclude='version.txt' \
+        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+        --exclude='.claude/backups' --exclude='.claude/cache' \
+        --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+        --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+        --exclude='casanon-*' --exclude='version.txt' \
         --exclude='sha256.txt' --exclude='sha512.txt' \
         -czf "${PROJECT_NAME}-${VERSION}-source.tar.gz" .
       git fetch --quiet --tags
@@ -470,7 +478,11 @@ release:devel:
     # isolated directory), so already-staged release assets are excluded to
     # avoid archiving our own output
     - >
-      tar --exclude='.git' --exclude='${PROJECT_NAME}-*' --exclude='version.txt'
+      tar --exclude='.git' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock'
+      --exclude='.claude/backups' --exclude='.claude/cache' --exclude='.claude/history.jsonl'
+      --exclude='.cursor/settings.json' --exclude='.windsurf/settings.json'
+      --exclude='CLAUDE.local.md' --exclude='./volumes'
+      --exclude='${PROJECT_NAME}-*' --exclude='version.txt'
       --exclude='sha256.txt' --exclude='sha512.txt'
       -czf ${PROJECT_NAME}-${CI_COMMIT_SHA:0:7}-source.tar.gz .
     # Consolidated sha256.txt/sha512.txt over every release asset (version.txt +

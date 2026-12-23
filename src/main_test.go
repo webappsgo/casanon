@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -70,4 +71,56 @@ func TestRunBadFlagUsesUsageExitCode(t *testing.T) {
 	if code != 2 || !strings.Contains(output.String(), "usage error") {
 		t.Fatalf("bad flag result = %d, stderr %q", code, output.String())
 	}
+}
+
+func TestReleaseSourceArchivesExcludePersonalAIState(t *testing.T) {
+	requiredExclusions := []string{
+		".claude/settings.local.json", ".claude/*.lock", ".claude/backups", ".claude/cache",
+		".claude/history.jsonl", ".cursor/settings.json", ".windsurf/settings.json",
+		"CLAUDE.local.md", "./volumes",
+	}
+	archiveFiles := map[string]int{
+		"Makefile":                      1,
+		".github/workflows/release.yml": 1, ".github/workflows/beta.yml": 1, ".github/workflows/devel.yml": 1,
+		".gitea/workflows/release.yml": 1, ".gitea/workflows/beta.yml": 1, ".gitea/workflows/devel.yml": 1,
+		".forgejo/workflows/release.yml": 1, ".forgejo/workflows/beta.yml": 1, ".forgejo/workflows/devel.yml": 1,
+		".gitlab-ci.yml": 3, "Jenkinsfile": 3,
+	}
+	for filePath, wantCommands := range archiveFiles {
+		contents, err := os.ReadFile(filepath.Join("..", filepath.FromSlash(filePath)))
+		if err != nil {
+			t.Fatalf("read source archive recipe %s: %v", filePath, err)
+		}
+		commands := releaseArchiveCommands(string(contents))
+		if len(commands) != wantCommands {
+			t.Errorf("%s has %d source archive commands, want %d", filePath, len(commands), wantCommands)
+		}
+		for index, command := range commands {
+			for _, exclusion := range requiredExclusions {
+				if !strings.Contains(command, exclusion) {
+					t.Errorf("%s archive command %d does not exclude %q", filePath, index+1, exclusion)
+				}
+			}
+		}
+	}
+}
+
+func releaseArchiveCommands(contents string) []string {
+	lines := strings.Split(contents, "\n")
+	var commands []string
+	for start, line := range lines {
+		if !strings.Contains(line, "tar --exclude") {
+			continue
+		}
+		var command strings.Builder
+		for index := start; index < len(lines); index++ {
+			command.WriteString(lines[index])
+			command.WriteByte('\n')
+			if strings.Contains(lines[index], "-czf") && strings.Contains(lines[index], "source.tar.gz") {
+				commands = append(commands, command.String())
+				break
+			}
+		}
+	}
+	return commands
 }

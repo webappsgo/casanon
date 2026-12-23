@@ -198,6 +198,10 @@ jobs:
       - name: Create source archive
         run: |
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
+            --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+            --exclude='.claude/backups' --exclude='.claude/cache' \
+            --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+            --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
             --exclude='binaries' --exclude='releases' --exclude='*.tar.gz' \
             -czf binaries/${{ env.PROJECT_NAME }}-${{ env.VERSION }}-source.tar.gz .
 

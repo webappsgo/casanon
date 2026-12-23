@@ -705,7 +705,11 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+                        --exclude='.claude/backups' --exclude='.claude/cache' \
+                        --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+                        --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+                        --exclude='.ci-tmp' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
                 '''
@@ -744,7 +748,11 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+                        --exclude='.claude/backups' --exclude='.claude/cache' \
+                        --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+                        --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+                        --exclude='.ci-tmp' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
                 '''
@@ -783,7 +791,11 @@ pipeline {
                     done
 
                     tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-                        --exclude='.forgejo' --exclude='.ci-tmp' \
+                        --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+                        --exclude='.claude/backups' --exclude='.claude/cache' \
+                        --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+                        --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+                        --exclude='.ci-tmp' \
                         --exclude='*.tar.gz' \
                         -czf ${RELDIR}/${PROJECT_NAME}-${VERSION}-source.tar.gz .
                 '''

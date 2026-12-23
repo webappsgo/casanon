@@ -137,7 +137,11 @@ jobs:
           version=${GITHUB_REF_NAME#[vV]}
           printf '%s\n' "$version" > binaries/version.txt
           tar --exclude='.git' --exclude='.github' --exclude='.gitea' \
-            --exclude='.forgejo' --exclude='binaries' --exclude='releases' \
+            --exclude='.forgejo' --exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+            --exclude='.claude/backups' --exclude='.claude/cache' \
+            --exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+            --exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' --exclude='./volumes' \
+            --exclude='binaries' --exclude='releases' \
             --exclude='*.tar.gz' -czf "binaries/casanon-${version}-source.tar.gz" .
           cd binaries
           mapfile -t files < <(find . -maxdepth 1 -type f ! -name 'sha256.txt' ! -name 'sha512.txt' -printf '%f\n' | sort)

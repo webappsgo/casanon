@@ -48,7 +48,13 @@ release:
 	@find $(RELDIR) -mindepth 1 -maxdepth 1 -exec rm -r -- {} +
 	@$(GO_DOCKER_RUN) -e BUILD_LDFLAGS="$(LDFLAGS)" casjaysdev/go:latest sh -c 'set -eu; go mod tidy; go mod download; for platform in $(PLATFORMS); do OS=$${platform%/*}; ARCH=$${platform#*/}; EXT=""; if [ "$$OS" = windows ]; then EXT=.exe; fi; GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o $(RELDIR)/$(PROJECT_NAME)-$$OS-$$ARCH$$EXT ./src; GOOS=$$OS GOARCH=$$ARCH go build -buildvcs=false -trimpath -ldflags "$$BUILD_LDFLAGS" -o $(RELDIR)/$(PROJECT_NAME)-cli-$$OS-$$ARCH$$EXT ./src/client; done'
 	@printf '%s\n' '$(VERSION)' > $(RELDIR)/version.txt
-	@tar --exclude=.git --exclude=.github --exclude=binaries --exclude=releases -czf $(RELDIR)/$(PROJECT_NAME)-$(VERSION)-source.tar.gz .
+	@tar --exclude=.git --exclude=.github --exclude=.gitea --exclude=.forgejo \
+		--exclude='.claude/settings.local.json' --exclude='.claude/*.lock' \
+		--exclude='.claude/backups' --exclude='.claude/cache' \
+		--exclude='.claude/history.jsonl' --exclude='.cursor/settings.json' \
+		--exclude='.windsurf/settings.json' --exclude='CLAUDE.local.md' \
+		--exclude='./volumes' --exclude=binaries --exclude=releases --exclude='*.tar.gz' \
+		-czf $(RELDIR)/$(PROJECT_NAME)-$(VERSION)-source.tar.gz .
 	@cd $(RELDIR) && sha256sum $$(find . -maxdepth 1 -type f ! -name 'sha256.txt' ! -name 'sha512.txt' -printf '%f\n' | sort) > sha256.txt && sha512sum $$(find . -maxdepth 1 -type f ! -name 'sha256.txt' ! -name 'sha512.txt' -printf '%f\n' | sort) > sha512.txt
 
 docker:

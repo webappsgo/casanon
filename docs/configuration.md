@@ -556,6 +556,36 @@ empty list allows IPv4 and IPv6 clients. DNS-over-TLS is
 available on port 853 when certificate lookup succeeds, and uses the same
 source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 
+### Remote syslog
+
+Remote syslog delivery is disabled by default and runs asynchronously. It
+forwards access, server, error, audit, and security events. Debug events are
+sent only when debug mode is producing them and
+`log.syslog.forward_debug` is true. Each sink has its own bounded queue; a
+full queue drops the newest event and increments
+`casanon_syslog_dropped_events_total`.
+
+| Setting | Default | Description |
+| --- | --- | --- |
+| `log.syslog.enabled` | `false` | Enables the remote syslog sink; requires a valid address. |
+| `log.syslog.forward_debug` | `false` | Also forwards debug events to this sink when debug mode is active. |
+| `log.syslog.address` | `""` | Host, host and port, bracketed IPv6 and port, or an absolute Unix socket path. Empty disables the sink. |
+| `log.syslog.transport` | `udp` | `udp`, `tcp`, or `tls`; defaults to port 514 for UDP/TCP and 6514 for TLS when the address omits a port. |
+| `log.syslog.app_name` | project name | RFC 5424 APP-NAME. |
+| `log.syslog.facility` | `user` | RFC 5424 facility. |
+| `log.syslog.tls_verify_peer` | `true` | Verifies the collector certificate and hostname for TLS. TLS requires version 1.2 or newer. |
+| `log.syslog.tls_ca_file` | `""` | Optional CA bundle, resolved inside `{config_dir}/ssl/`. |
+| `log.syslog.tls_client_cert_file` | `""` | Optional mutual TLS client certificate inside `{config_dir}/ssl/`. |
+| `log.syslog.tls_client_key_file` | `""` | Optional mutual TLS key inside `{config_dir}/ssl/`; the private key must be mode `0600`. |
+
+UDP sends one best-effort RFC 5424 datagram per message. TCP uses RFC 6587
+octet-counted framing. TLS uses RFC 5425 over TCP with peer verification.
+Unix socket paths are valid only for UDP and TCP and cannot include a port.
+Plain UDP and TCP do not provide confidentiality or peer authentication; TLS
+is recommended. Referenced CA, client certificate, and client key files are
+included in backups and restored to their configured `ssl/` paths. In cluster
+mode, provision these files on every node; cluster join does not copy them.
+
 ### Metrics
 
 | Setting | Default | Description |
@@ -568,7 +598,7 @@ source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 | `metrics.duration_buckets` | `[0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10]` | Increasing positive HTTP latency histogram bounds in seconds. |
 | `metrics.size_buckets` | `[100, 1000, 10000, 100000, 1000000, 10000000]` | Increasing positive HTTP request/response histogram bounds in bytes. |
 | `metrics.loki.enabled` | `false` | Enables asynchronous outbound Loki log delivery; requires the full push URL below. |
-| `metrics.loki.url` | `""` | HTTPS URL ending in `/loki/api/v1/push`; the host must resolve only to public addresses. |
+| `metrics.loki.url` | `""` | Full URL ending in `/loki/api/v1/push`; HTTPS is required for public hosts. HTTP is accepted only for loopback or private-network hosts. |
 | `metrics.loki.debug` | `false` | Also sends debug records when debug logging is active. |
 | `metrics.loki.tenant` | `""` | Optional tenant sent as `X-Scope-OrgID`. |
 | `metrics.loki.environment` | `""` | Optional low-cardinality `environment` stream label. |
@@ -577,8 +607,10 @@ source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 
 The Loki sink batches up to 1,000 log records and flushes once per second. Its
 10,000-record pending queue, including a batch in delivery, never blocks
-application logging; a full queue drops the newest record. The service label is the project name, and level is the only
-other automatic label. `/server/metrics/loki` reports local delivery state
+application logging; a full queue drops the newest record. Debug records are
+sent only when debug mode is producing them and `metrics.loki.debug` is true.
+The service label is the project name, and level is the only other automatic
+label. `/server/metrics/loki` reports local delivery state
 without contacting the collector or returning log content, URL, or credentials.
 The outbound push credential and the generated `metrics.loki.token.pull`
 status-endpoint credential are separate.

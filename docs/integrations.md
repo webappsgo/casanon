@@ -92,14 +92,28 @@ CPU/memory/data-directory disk usage when enabled. The Grafana endpoint
 returns the Grafana dashboard document, and the Loki endpoint reports local
 outbound delivery state. When enabled, Loki delivery uses bounded asynchronous
 batches, tenant and bearer or Basic authentication settings, and the configured
-low-cardinality labels. The push URL must use HTTPS and resolve exclusively to
-public addresses; redirects are not followed. The endpoint never probes Loki
+low-cardinality labels. The push URL must end in `/loki/api/v1/push`; HTTPS is
+required for public hosts, while HTTP is accepted only for loopback or
+private-network hosts. Redirects are not followed. The endpoint never probes Loki
 or returns log content, target details, or credentials. The administrator Metrics page and
 Bearer-token API at
 `/api/v1/server/administration/metrics` control endpoint access, collector
 options, and Prometheus, Grafana, and Loki status tokens. The Loki status token
 is distinct from the outbound push credential. Keep these endpoints on an
 internal network and do not expose them through a public reverse proxy.
+
+Remote syslog is a separate optional sink configured with `log.syslog.*`. It
+emits RFC 5424 messages over UDP, octet-counted TCP, or TLS over TCP. UDP and
+TCP default to port 514; TLS defaults to 6514. TLS verifies the collector's
+certificate and hostname and requires TLS 1.2 or newer. It supports a custom
+CA bundle and mutual TLS client certificate and key, all resolved below
+`{config_dir}/ssl/`. The client key must have mode `0600`. Absolute Unix
+socket paths are supported with UDP and TCP only. The sink is asynchronous
+with a bounded queue; queue overflow drops the newest event and increments
+`casanon_syslog_dropped_events_total`. Debug forwarding is independent from
+Loki and requires `log.syslog.forward_debug: true` while debug mode is
+producing events. Referenced TLS files are backed up and restored to the same
+paths; in cluster mode, configure them separately on each node.
 
 ## Progressive web app
 

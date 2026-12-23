@@ -89,9 +89,11 @@ application metadata, HTTP request counts and histograms using configured
 buckets, active requests, database connection-pool counts, authentication
 attempts and active administrator sessions, Go runtime statistics, and system
 CPU/memory/data-directory disk usage when enabled. The Grafana endpoint
-returns an initial dashboard document, and the Loki endpoint reports a disabled
-delivery state. Database query/error, cache and scheduler instrumentation, Loki
-delivery, and complete dashboard coverage are not implemented yet. The
+returns the Grafana dashboard document, and the Loki endpoint reports local
+outbound delivery state. When enabled, Loki delivery uses bounded asynchronous
+batches, tenant and bearer or Basic authentication settings, and the configured
+low-cardinality labels. The endpoint never probes Loki or returns log content,
+target details, or credentials. The
 administrator Metrics page and Bearer-token API at
 `/api/v1/server/administration/metrics` control endpoint access, collector
 options, and Prometheus, Grafana, and Loki status tokens. The Loki status token

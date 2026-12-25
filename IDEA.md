@@ -39,9 +39,18 @@ The public gateway includes these services:
 - A single aggregate bandwidth cap shared by Tor, I2P, DNS, HTTP proxy, and
   SOCKS traffic. The cap counts combined incoming and outgoing transfer, and no service bypasses
   the aggregate cap. The accounting period can be daily, weekly, or monthly;
-  monthly is the default and resets on the first day of the month. Operators
-  can configure the reset hour and, for weekly or monthly periods, the reset
-  weekday or day of the month.
+  monthly is the default. The cap defaults to 1 TB per month and resets on the
+  first day of the month at 00:00 server time. Operators can configure the
+  amount, the period, the reset hour and, for weekly or monthly periods, the
+  reset weekday or day of the month:
+
+  | Key | Default | Values |
+  |-----|---------|--------|
+  | `bandwidth.limit` | `1t` | A whole number with an optional unit: `m` or `mb`, `g` or `gb`, `t` or `tb`, in either case (`100m`, `2g`, `1t`). No unit means GB. 1 GB is 1024³ bytes. `0` means no cap |
+  | `bandwidth.period` | `monthly` | `daily`, `weekly` or `monthly` |
+  | `bandwidth.reset_hour` | `0` | 0 to 23, server time |
+  | `bandwidth.reset_weekday` | `monday` | A weekday name, short or long, in either case; used by `weekly` |
+  | `bandwidth.reset_day` | `1` | 1 to 31; used by `monthly`; a day the month does not have means its last day |
 - A publicly reachable web UI, including a protected administration area, and
   a companion command-line client.
 - Operator tools for health, metrics, backups, notifications, and updates.

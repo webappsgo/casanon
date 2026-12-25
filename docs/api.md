@@ -98,11 +98,13 @@ errors identify the invalid key.
 | DELETE | `/api/v1/server/administration/backup/{id}` | Delete a backup unless it is a base required by another backup |
 | GET | `/api/v1/server/administration/backup/{id}/download` | Download a backup; response is marked `no-store` |
 | POST | `/api/v1/server/administration/backup/test` | Verify a backup archive and return the verification result |
-| POST | `/api/v1/server/administration/backup/restore` | Accept a validated restore request with `202`; the maintenance, writer-stop, database-reopen, and in-place restart controller remains incomplete |
+| POST | `/api/v1/server/administration/backup/restore` | Verify version acknowledgement and archive, then accept a restore with `202`; the controller enters maintenance, stops background work, drains writers, restores through the shared adapter, reopens database state, and requests a supervised restart. A new-installation restore blocks primary-admin access until the restore token is verified |
+| GET | `/api/v1/server/administration/backup/restore/status` | Read the persisted restore operation state and sanitized failure class |
 | GET, PATCH | `/api/v1/server/administration/backup/settings` | Read or update backup schedule, retention, and encryption settings |
 | GET | `/api/v1/server/auth/invite/server/{token}` | Validate an administrator invitation without consuming it |
 | POST | `/api/v1/server/auth/invite/server/{token}` | Atomically consume an administrator invitation and create the account |
 | PATCH | `/api/v1/server/administration/network` | Update web listener and trusted-proxy settings; invalid values return `422`, and listener address/port changes report that a restart is required |
+| POST | `/api/v1/server/administration/ssl/renew` | Request a bounded renewal of an app-managed certificate; system- and user-managed certificates return `409`, and renewal failures return a sanitized error class |
 | GET | `/api/v1/server/administration/privacy` | Read the configured privacy and consent settings; administrator Bearer token required |
 | PATCH | `/api/v1/server/administration/privacy` | Update a partial set of validated privacy and consent settings |
 | GET | `/api/v1/server/administration/announcements` | Read `web.announcements.enabled` and the configured message list; administrator Bearer token required |
@@ -223,7 +225,7 @@ errors identify the invalid key.
 | GET | `/api/v1/server/administration/web/well-known` | Read supported well-known entry status and sources; administrator Bearer token required |
 | GET | `/api/v1/server/administration/web/well-known/preview/{name}` | Preview `security.txt` or `llms.txt`; administrator Bearer token required |
 | GET | `/api/v1/server/administration/setup` | Read setup status when authenticated with the one-time setup Bearer token |
-| POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token |
+| POST | `/api/v1/server/administration/setup/verify` | Verify the one-time setup Bearer token; for a restore marker, records `admin.restore_verified` before removing the marker |
 | GET, POST | `/dns-query` | DNS-over-HTTPS wire-format endpoint. GET accepts an unpadded base64url `dns` query value; POST requires `application/dns-message`. Responses use `application/dns-message` and are not cached. Ordinary queries use system-configured DNS servers; `.onion` queries use the managed Tor DNSPort and `.i2p` queries use the local I2P SAM address book. Unknown overlay names return NXDOMAIN; unavailable overlay resolvers return SERVFAIL; known I2P destinations do not synthesize A/AAAA records. Custom access logs redact the GET query payload. The raw DNS listener also serves DNS-over-TLS on port 853 when a valid certificate is available. |
 
 ## Maintenance responses
@@ -361,8 +363,16 @@ discovered certificate when enabled, and DNS-over-TLS uses port 853 when one is
 available. Let's Encrypt supports HTTP-01, TLS-ALPN-01, and DNS-01 issuance and
 scheduled renewal. DNS provider credentials are submitted separately, encrypted
 at rest, masked in responses, and never returned by this settings resource.
-The AI.md-required `POST /api/v1/server/administration/ssl/renew` operation is
-not yet implemented; managed certificates renew through the scheduler.
+`POST /api/v1/server/administration/ssl/renew` requests immediate renewal of
+an app-managed certificate. It has a 60-second deadline, returns the new UTC
+expiry on success, and records audit and notification events on success or
+failure. System- and user-managed certificates are not renewed by this
+endpoint. The daily `ssl_renewal` task checks each certificate once at the
+30-, 14-, 7-, 3-, and 1-day expiry rungs. The early 30- and 14-day rungs
+create notification-center notices without email; urgent 7-, 3-, and 1-day
+emails require the global `notify.email.events_ssl_expiring` switch, the
+configured `notify.email.ssl_expiring_days` threshold, and each administrator's
+`ssl_expiring` email preference. Each rung is recorded once per certificate.
 
 The MCP endpoint accepts JSON-RPC 2.0 over HTTP `POST` and requires a valid
 administrator Bearer token. It supports `ping`, `tools/list`, and `tools/call`;
@@ -406,8 +416,11 @@ The browser documentation pages are `/server/docs/swagger` and
 `/server/terms`, and `/server/help`. Initial administrator setup and login are
 available. DNS responses are not cached, and full RFC conformance coverage
 remains in progress. Some AI.md-required endpoint workflows are incomplete,
-including the backup restore controller and portions of authentication,
-administrator, and configuration behavior.
+including portions of authentication, administrator, and configuration
+behavior. Online restore failures before live files are touched restore service
+availability; failures after files change leave maintenance active for operator
+recovery. The status endpoint reports persisted operation state without
+exposing backup contents or credentials.
 Metrics exposition and Grafana/Loki status endpoints are available at
 `/server/metrics[/{prometheus|grafana|loki}]`, with API aliases; per-service
 Bearer tokens are generated in `secrets.yml`. The Metrics administration

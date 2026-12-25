@@ -7,14 +7,15 @@ policy settings, administrator preferences, server-admin invites and account
 management, and sign-out. Security pages cover policy overview, security
 settings, rate limits, API tokens, firewall status, blocked IPs, allowlists,
 and locked administrator accounts. Backup creation, listing, verification,
-download, deletion, password, and retention settings are implemented; safe
-restore lifecycle handling is not yet available. Update operations and the
-remaining authentication lifecycle contracts are still in progress;
-authentication settings and provider management APIs are available.
+download, deletion, password, retention, online restore, and offline
+maintenance restore are available. Update operations and the remaining
+authentication lifecycle contracts are still in progress; authentication
+settings and provider management APIs are available.
 
-Every admin page shares a footer linking to server information. Its status
-indicator reflects the page's current health status. The footer omits a hosted
-documentation link because no documentation host is currently available.
+Every admin page shares a footer linking to server information and the
+canonical documentation URL. While no hosted documentation service answers, the
+Docs link points to the public repository's `docs/` tree. Its status indicator
+reflects the page's current health status.
 
 ## URL Detection
 
@@ -96,6 +97,21 @@ administrator account. The token is shown once during setup; save the API token
 in a password manager before completing the wizard. Setup revokes the token
 after account activation.
 
+After a restore to a different installation, the primary administrator must
+enter a separate restore recovery token at
+`/server/administration/setup`. The restored password, MFA state and API token
+remain intact, but primary-admin sign-in and existing sessions stay blocked
+until the token is verified. The token is displayed once only when the offline
+restore command has an interactive operator terminal; otherwise, root must
+rotate it through `--maintenance setup-token`.
+
+For a single-instance server, the recovery marker is a private file in the
+configured directory. In Cluster Mode, it is stored as shared database state
+so every node enforces the same verification; nodes do not create a local
+recovery-token file. `--maintenance setup-token` requires root plus interactive
+input and output terminals, replaces the pending token, and displays the new
+value once. It refuses after setup and recovery are complete.
+
 The default configuration directory is platform-specific. See
 [Configuration](configuration.md) for its location and overrides.
 
@@ -173,8 +189,21 @@ certificate source and expiry. Certificate paths and private keys remain
 file-managed. HTTPS uses the configured or discovered certificate when
 enabled, and DNS-over-TLS uses port 853 when one is available. The server
 issues and automatically renews Let's Encrypt certificates using HTTP-01,
-TLS-ALPN-01, or DNS-01. Forced renewal and certificate-expiry reminders are
-not yet available. The Email page at
+TLS-ALPN-01, or DNS-01. The administrator Bearer API can request an immediate
+renewal of an app-managed certificate; system- and user-managed certificates
+are rejected. The request has a 60-second limit and records an audit event and
+an administrator notification-center entry. The daily `ssl_renewal` task
+checks every managed or supplied certificate against the 30-, 14-, 7-, 3-,
+and 1-day reminder rungs, once per rung per certificate. The 30- and 14-day
+rungs log a warning and create a notification-center entry but never send
+email. The 7-, 3-, and 1-day rungs send email only when the global
+`notify.email.events_ssl_expiring` switch is enabled and the rung is at or
+below `notify.email.ssl_expiring_days` (default 7); each administrator's
+`ssl_expiring` email preference controls their message. Messages go to the
+notification address, falling back to the account email. The admin panel
+shows an urgent expiry banner. Successful renewal ends the reminder ladder
+and sends the separate `ssl_renewed` event.
+The Email page at
 `/server/administration/email` shows SMTP availability, manages relay and
 sender settings, keeps the password in `secrets.yml`, and sends a test message
 to an explicitly entered address or the signed-in administrator's notification
@@ -216,10 +245,14 @@ global `notify.*` settings assigned to Notifications in AI.md: event email
 switches, notification-center retention, database-error and low-disk
 thresholds, and toast display settings. SMTP connection and sender settings
 remain on the Email page.
-The urgent certificate email threshold is limited to 7, 3, or 1 day before
-expiry; the 30-day and 14-day reminders stay in the notification center. The
-notification-center retention is 1–3650 days, failure and disk thresholds are
-range-checked, and operational repeat intervals must be positive Go durations.
+The urgent certificate email threshold setting accepts 7, 3, or 1 day before
+expiry. Certificate reminders follow the daily `ssl_renewal` task and fixed
+30/14/7/3/1-day ladder described above. WebUI delivery follows each
+administrator's `ssl_expiring` WebUI preference, while urgent email delivery
+also requires the global event switch and the administrator's email
+preference. Notification-center retention is 1–3650 days, failure and disk
+thresholds are range-checked, and operational repeat intervals must be
+positive Go durations.
 page uses a native form with the administrator session and CSRF token. It
 shows when SMTP is unavailable. Each administrator has a personal history at
 `/server/administration/{admin_username}/notifications` and delivery
@@ -452,17 +485,14 @@ list, add, check, and delete operations.
 `/server/administration/scheduler` shows the registered tasks, persisted
 status, schedule, next and last run, success and failure counts, and up to 100
 recent runs for each task. The page has a session- and CSRF-protected
-**Run now** form. The current runtime registers PGP keyserver retry, GeoIP
-database update, blocklist update, database check, administrator session
-cleanup, API token cleanup, expired IP-block cleanup, and daily security
-cleanup. GeoIP updates default to Sundays at 03:00; blocklist updates default
-to daily at 04:00; blocklist updates are enabled only when blocklists and
-auto-update are enabled.
-Database checks run every minute; administrator session and token cleanup run
-every 15 minutes, IP-block cleanup every minute, and security cleanup daily.
-The schedules can be edited through session- and CSRF-protected forms. GeoIP
-and blocklist updates can be enabled or disabled; database checks and cleanup
-tasks are required. The Bearer-token API supports task list, detail, paginated
+**Run now** form. It shows the registered task list and each task's persisted
+schedule, status, timing, counts, and recent history. GeoIP, blocklist, CVE,
+and release update tasks choose and persist a random minute between 03:00 and
+05:59 on first run. The CVE task downloads NVD JSON 2.0 feeds and refreshes the
+optional Trivy OCI database when enabled. Blocklist updates run only when
+blocklists and automatic updates are enabled. Schedules can be edited through
+session- and CSRF-protected forms. The Bearer-token API supports task list,
+detail, paginated
 history, Run now, task settings updates, and enable/disable
 routes at `/api/v1/server/administration/scheduler` and its task-specific
 subroutes. Five-field cron schedules accept numeric values, lists, ranges, and
@@ -506,15 +536,35 @@ still unfinished.
 
 ## Backups
 
-`/server/administration/backup` lists archives and provides the implemented
-create, verify, download, delete, encryption-password, and retention actions.
-Archives are verified after creation and before a restore attempt. The restore
-route verifies the archive and its version. If a restore runtime accepts the
-request, the WebUI returns a localized `202` page in the shared admin shell and
-refreshes to the backup page without JavaScript. The current runtime still
-refuses to modify live files because it does not stop database writers, enter
-maintenance mode, and restart safely. The offline maintenance restore command
-is also not implemented.
+`/server/administration/backup` lists archives and provides create, verify,
+download, delete, encryption-password, retention, and restore actions. Archives
+are verified after creation and before a restore attempt. Restore requests
+require typing `RESTORE`; when version warnings apply, the administrator must
+also enter the archive version exactly. The online controller enters
+maintenance, stops scheduled and background work, drains in-flight writers,
+restores through the shared adapter, reopens database state, and requests a
+supervised restart. The WebUI returns a localized `202` page in the shared
+admin shell and refreshes to the backup page without JavaScript. A restore
+failure before live files change recovers service operation; a failure after
+live files change remains in maintenance for operator recovery. The
+Bearer-token status endpoint is
+`GET /api/v1/server/administration/backup/restore/status`.
+
+For offline recovery, stop the server and run
+`casanon --maintenance restore [backup-file]`; non-interactive use also needs
+`--confirm RESTORE`. The command checks server-stopped and administrator
+authorization, verifies the archive before confirmation, and asks for archive
+and replacement scheduled-backup passwords when required. Encrypted backups
+can use the project-specific backup password and new-password environment
+variables documented in [Configuration](configuration.md). When restore
+version warnings apply, the command reports and acknowledges the archive
+version before applying it. Each archive records a SHA-256 fingerprint of the
+installation encryption key. A matching fingerprint identifies a same-server
+restore; a different or missing fingerprint requires primary-admin restore
+verification. The command reports that decision and writes the recovery marker
+before returning. A server process without an operator terminal does not
+disclose the token; use `--maintenance setup-token` from a root terminal to
+rotate and display it.
 
 ## Logs
 

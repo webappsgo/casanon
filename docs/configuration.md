@@ -72,16 +72,43 @@ live reload. The current validator accepts `url_detection.min_samples` from 1
 through 1000 and `url_detection.sample_window` from 1 second through 24 hours.
 Learned hosts are retained for 30 days and capped at 1,000 rows.
 
-The current implementation applies these deployment-time overrides on each
-start:
+AI.md defines a closed set of environment variables for configuration. There is
+no generic `CASANON_*` configuration override. Each variable is read only for
+the purpose and lifetime shown below. Every-start variables that map to
+settings override file values and are not written to configuration files;
+terminal and operational-detection variables follow their own rules.
 
-| Variable | Effect |
+| Variable | When and effect |
 | --- | --- |
-| `CONFIG_DIR`, `DATA_DIR`, `CACHE_DIR`, `LOG_DIR`, `BACKUP_DIR` | Select the corresponding directory; matching command-line flags take precedence. |
-| `DATABASE_DIR` | Selects the SQLite database directory on every start. It defaults to `{data_dir}/db` after the effective data directory is resolved and has no command-line flag or YAML key. |
-| `LISTEN`, `PORT`, `MODE`, `DEBUG` | Override listener address, listener port, runtime mode, or debug mode; explicit matching flags take precedence. |
-| `PID_FILE` | Select the PID file path unless `--pid` is supplied. |
-| `DNS_PORT`, `SOCKS_PORT`, `HTTP_PROXY_PORT` | Override the respective protocol listener port. |
+| `CONFIG_DIR`, `DATA_DIR`, `CACHE_DIR`, `LOG_DIR`, `BACKUP_DIR` | Every start. Select the matching directory; a matching command-line flag takes precedence. |
+| `DATABASE_DIR` | Every start. Selects the SQLite database directory, defaulting to `{data_dir}/db`; there is no command-line flag or YAML key. |
+| `LISTEN`, `PORT` | Every start. Override the listener address or port; `--address` and `--port` take precedence. |
+| `DNS_PORT`, `SOCKS_PORT`, `HTTP_PROXY_PORT` | Every start. Override the respective raw-protocol listener port. |
+| `MODE` | Every start. Selects `production`, `development`, or `debug`; `--mode` takes precedence. |
+| `DEBUG` | Every start. A truthy value enables debug mode; `--debug` takes precedence. It is not a configuration key and is not listed by the configuration-source display. |
+| `PID_FILE` | Every start. Selects the PID file path unless `--pid` is supplied; it is not a configuration key. |
+| `DOMAIN` | Every start. Supplies the public hostname list for URL resolution; the first entry is primary unless a valid request-time trusted-proxy or host rule applies. |
+| `HOSTNAME` | Every start as an operating-system/container fallback after `os.Hostname()`; it is not an operator override and is never stored. |
+| `TZ` | Every start. Sets the server timezone; the default is `America/New_York`. |
+| `NO_COLOR`, `TERM` | Every start. Control terminal output. A non-empty `NO_COLOR` overrides configured color; `TERM=dumb` forces plain output and disables ANSI color and emojis. |
+| `CASANON_OUTPUT_COLOR`, `CASANON_OUTPUT_EMOJI` | Every start. Set terminal output color or emoji behavior for Casanon binaries. |
+| `LANG`, `LC_ALL` | CLI output only. Participate in system-locale language selection when no configured language or flag takes precedence. |
+| `CASANON_BACKUP_PASSWORD` | `--maintenance restore` and `--maintenance backup test` only; supplies an archive password and is never logged. |
+| `CASANON_BACKUP_PASSWORD_NEW` | `--maintenance restore` only; supplies the new scheduled-backup password and is never logged. |
+| `CASANON_UPDATE_ATTEMPT` | Internal self-update marker only. The updater sets it for the re-executed candidate; it is not an operator setting. |
+| `APPLICATION_NAME`, `APPLICATION_TAGLINE` | First run only. Seed `branding.title` and `branding.tagline`. |
+| `DATABASE_URL`, `DB_TYPE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN` | First run only. Seed database settings; `DATABASE_URL` takes precedence over the separate `DB_*` variables. Credentials are stored in `secrets.yml`. `DATABASE_DRIVER` is a deprecated alias for `DB_TYPE`. |
+| `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD` | First run only. Seed cache settings; `CACHE_URL` takes precedence over the separate `CACHE_*` variables. Credentials are stored in `secrets.yml`. |
+| `I2P_ENABLED` | First run only. Seeds `i2p.enabled`. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` | First run only. Seed email settings; `SMTP_PASSWORD` is stored in `secrets.yml`. An unset `SMTP_HOST` leaves SMTP autodetection enabled. |
+| `CLUSTER_API_KEY`, `CLUSTER_API_SERVER` | Conditional cluster setup. Read on every start until the node joins a cluster, then ignored; the primary ignores `CLUSTER_API_SERVER`. These are not ordinary ongoing configuration overrides. |
+
+Configuration references of the form `${NAME}` are also resolved at each
+configuration load using the operator-named environment variable. Operational
+detection variables such as `HOME`, `USERPROFILE`, `DISPLAY`, `WAYLAND_DISPLAY`,
+`SHELL`, remote-session markers, and service-manager markers are governed by
+their respective path and startup rules; they do not override configuration
+keys or appear as configuration sources.
 
 `MODE` and `--mode` accept `production`, `development`, `debug`, and the
 aliases `prod`, `dev`, and `devel` (case-insensitive). A bad mode from a file,
@@ -119,7 +146,18 @@ regular temporary files older than 24 hours from `{cache_dir}/tmp/` only when
 their basename starts with `{internal_name}-`. It does not follow symlinks,
 leave that directory, or scan the shared operating-system temporary directory.
 
-First-run seeding currently recognizes `I2P_ENABLED` and the `SMTP_HOST`,
+First-run seeding recognizes `DATABASE_URL` or the separate database
+variables `DB_TYPE`, `DATABASE_DRIVER` (deprecated alias), `DB_HOST`,
+`DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `DB_TOKEN`. A
+`DATABASE_URL` takes precedence over the separate variables; otherwise
+`DB_TYPE` takes precedence over `DATABASE_DRIVER`. Connection settings are
+saved to configuration and credentials to `secrets.yml`. Once a database
+connection is saved, later changes to these variables are ignored and a
+warning names variables that differ. The all-in-one image supplies the
+PostgreSQL connection through `DB_TYPE`, `DB_HOST`, `DB_NAME`, `DB_USER`, and
+`DB_PASSWORD`; those values seed the connection on first run.
+
+Other first-run seeding recognizes `I2P_ENABLED` and the `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_FROM_NAME`,
 `SMTP_FROM_EMAIL`, and `SMTP_PASSWORD` variables. SMTP values are written to
 configuration or `secrets.yml` on initial creation; later environment changes
@@ -219,6 +257,9 @@ in the defaults column.
 | `server.admin_path` | Protected administration route segment; defaults to `administration` |
 | `healthz.root.enabled` | Mount `/healthz` as a direct alias to `/server/healthz`; defaults to `false` |
 | `data.dir` | Data directory |
+| `data.cve.source` | NVD JSON 2.0 data-feed base URL; defaults to `https://nvd.nist.gov/feeds/json/cve/2.0`; no API key is used |
+| `data.trivy.enabled` | Enable the optional Trivy vulnerability database; defaults to `false` |
+| `data.trivy.source` | Trivy database OCI image reference; defaults to `ghcr.io/aquasecurity/trivy-db:2` |
 | `cache.dir` | Cache directory |
 | `log.dir` | Log directory |
 | `log.access.type` | Access log layout: `apache`, `nginx`, `json`, or `custom`; defaults to `apache` |
@@ -254,6 +295,13 @@ in the defaults column.
 | `web.robots.allow` | Paths emitted as `Allow` rules in `/robots.txt`; defaults to `/` and `/api` |
 | `web.robots.deny` | Paths emitted as `Disallow` rules; defaults to `/server/{admin_path}` |
 | `web.cors` | CORS policy: `*` allows all origins without credentials; a comma-separated list can include origins, `fqdn`, or `remote` and adds HTTPS `DOMAIN` entries plus trusted-proxy-learned origins; an empty string disables CORS headers |
+
+The GeoIP, blocklist, CVE, and release update tasks choose a random minute
+between 03:00 and 05:59 on their first run and persist that schedule. The
+`cve_update` task consumes NVD JSON 2.0 data feeds and optionally refreshes the
+Trivy OCI database when `data.trivy.enabled` is `true`. Their noncritical
+health checks are `cve_nvd` and, when enabled, `trivy_db`; both become degraded
+after 72 hours without a fresh copy.
 | `web.security.policy` | Optional disclosure-policy Markdown, limited to 65,536 UTF-8 bytes; empty or whitespace uses the built-in policy |
 | `web.announcements.enabled` | Show active public announcements; defaults to `true` |
 | `web.announcements.messages` | List of announcement objects with unique `id`, `type`, `title`, `message`, ISO 8601 `start` and `end`, and `dismissible`; defaults to an empty list |
@@ -429,8 +477,10 @@ DNS validation timestamp when the provider or credentials change.
 
 The built-in scheduler runs in the server process and writes its task state to
 `server.db`. Its activity is written to `scheduler.log` under the configured
-log directory. The current runtime registers `geoip_update` Sundays at 03:00,
-`blocklist_update` daily at 04:00, `database_check` every minute,
+log directory. The first scheduler startup chooses and persists a random
+minute and hour from 03:00 through 05:59 for `geoip_update` (on Sundays),
+`blocklist_update` (daily), and `update_check` (daily), unless an explicit
+schedule is configured. `database_check` runs every minute,
 `session_cleanup` every 15 minutes, `token_cleanup` every 15 minutes,
 `ip_block_cleanup` every minute, and `security_cleanup` daily at 03:30.
 Blocklist updates run only when blocklists and automatic updates are enabled.

@@ -3,6 +3,7 @@
 [![CI](https://github.com/webappsgo/casanon/actions/workflows/ci.yml/badge.svg)](https://github.com/webappsgo/casanon/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/webappsgo/casanon)](https://github.com/webappsgo/casanon/releases)
 [![License](https://img.shields.io/github/license/webappsgo/casanon)](LICENSE.md)
+[![Docs](https://img.shields.io/badge/docs-repository-blue)](https://github.com/webappsgo/casanon/tree/main/docs)
 
 ## About
 
@@ -145,8 +146,8 @@ The source documentation is in [`docs/`](docs/index.md). Read the
 [security](docs/security.md), [integrations](docs/integrations.md),
 [privacy and consent](docs/privacy-consent.md), [development](docs/development.md),
 and [translation guide](docs/translating.md) before operating or contributing
-to the project. ReadTheDocs hosting is not currently available, so this README
-does not link to a hosted documentation site.
+to the project. The canonical documentation link points to the repository
+docs tree while no hosted documentation site answers.
 
 ## API
 

@@ -24,8 +24,9 @@ setup, administrator login, the listed admin-page smoke routes, the scheduler
 API, and the administrator appearance-preferences form and Bearer-token API,
 including persistence and validation failures.
 
-`tests/run_tests.sh` runs this Docker binary tier and, when
-`CASANON_TEST_IMAGE` is set, also checks the image contract for that image.
+`tests/run_tests.sh` runs this Docker binary tier. Set `CASANON_TEST_IMAGE` to
+check a standard image contract, or `CASANON_TEST_IMAGE_AIO` to check an AIO
+image contract. Set both to check both image types.
 The Docker runner accepts `DOCKER_TIMEOUT` (default `3600` seconds),
 `DOCKER_MEM` (default `8g`), `DOCKER_CPUS` (default `2`), and
 `DOCKER_CPU_SHARES` (default `256`). `PROJECT_TMP_DIR`, `GO_CACHE`, and
@@ -75,8 +76,9 @@ argument. `ALPINE_STABLE`, `INCUS_CPUS`, `INCUS_MEM`, `INCUS_CPU_PRIORITY`,
 `DOCKER_TIMEOUT` tune its image, resources, and timeouts. `PROJECT_TMP_DIR`,
 `GO_CACHE`, `GO_BUILD`, and `BINDIR` select its temporary paths and binary
 output directory.
-Alpine package installation retries three times to tolerate transient mirror
-DNS failures; a persistent package or network failure still fails the test.
+The Docker basic tier and Alpine/OpenRC Incus tier each retry Alpine package
+installation three times to tolerate transient mirror DNS failures; a
+persistent package or network failure still fails the test.
 Health assertions treat an omitted `enabled` boolean as `false`.
 
 Run the browser-based E2E suite separately. It is an on-demand check and is not

@@ -1,7 +1,7 @@
 # Command-line client
 
 `casanon-cli` supports health checks, sign-in/sign-out, and the Server Admin
-blocklist commands described below. With no arguments, it starts an
+commands described below. With no arguments, it starts an
 interactive setup flow when no server is configured, then opens the terminal
 interface when the terminal supports it. In a non-interactive environment,
 provide `--server` or configure `server.primary` and run a command explicitly.
@@ -15,13 +15,38 @@ The health endpoint is public; protected operations use a Bearer token. This
 build has no official-site URL configured, so it does not add an official-site
 candidate.
 
-The `--admin` interface currently supports Server Admin blocklist reads and
-updates: `list`, `stats`, `check IP`, and `update [SOURCE]`. It requires an
-`adm_` token and uses `server.admin_path` from the profile. Other admin
-resource groups are not implemented yet.
+The client checks the server's published CLI release on startup. It prompts
+before installing an available update in an interactive terminal. In a
+non-interactive run, `update.auto: true` authorizes a silent install. Use
+`--update check` to report availability without installing, or
+`--update yes` to install without prompting. Updates require HTTPS, verify the
+SHA-256 published by autodiscover, stage the verified executable beside the
+installed binary, atomically replace it, and restart the command with its
+original arguments. A server configured with `update.cli_min_version` can
+refuse a CLI below that minimum.
+
+The `--admin` interface requires an `adm_` token and uses `server.admin_path`
+from the profile. It supports these resource groups and verbs:
+
+| Resource | Verbs | Behavior |
+|----------|-------|----------|
+| `settings` | `list`, `set` | Read or patch general server settings |
+| `metrics` | `list`, `set` | Read or patch metrics settings |
+| `blocklist` | `list`, `set`, `stats`, `check IP`, `update [SOURCE]`, `create`, `remove ID` | Read and manage blocklist sources and rules |
+| `admins` | `count`, `invites`, `invite`, `revoke ID`, `remove USERNAME`, `disable USERNAME`, `enable USERNAME` | Read the aggregate count and manage invitations or administrator accounts |
+| `updates` | `list`, `set`, `check`, `apply`, `dismiss` | Read or change update settings and run update actions |
+| `backup` | `list`, `set` | Read or patch backup settings |
+| `security` | `list`, `set` | Read or patch security settings |
+
+`--data FILE` sends a JSON request body; use `-` to read JSON from standard
+input. Field flags such as `--enabled false` can be combined with `--data` and
+are merged into the request object. Resource IDs and usernames are encoded as
+single URL path segments. Backup archive operations remain available through
+the administration page and API; the CLI's `backup list` verb reads backup
+settings rather than listing archives.
 
 `login` prompts for a username/email and hidden password, completes a
-two-factor challenge when requested, then saves the returned `adm_` or `usr_`
+two-factor challenge when requested, then saves the returned `adm_`
 token atomically in the selected client config. `logout` removes the local
 token. The server issues a distinct 24-hour `adm_` login token after successful
 password/TOTP/recovery-key login; this client saves and uses that token as
@@ -77,8 +102,10 @@ Both `casanon-cli help` and `casanon-cli --help` print the same command and
 flag reference. The server binary accepts the same `help` and `--help` forms.
 
 `--version` prints the binary name, version, commit, build date, Go runtime,
-and target OS/architecture. `--lang` sets `Accept-Language`; otherwise the
-client uses a valid locale from `LANG`, then `defaults.lang`. `server.timeout`
+and target OS/architecture. `--lang` sets `Accept-Language`; otherwise an
+explicit `defaults.lang` value takes precedence, while `auto` or an unset value
+uses a valid locale from `LANG` and then lets the server apply its default.
+`server.timeout`
 sets the request timeout from 1 second through 10 minutes;
 `CASANON_SERVER_TIMEOUT` overrides it. `CASANON_OUTPUT_FORMAT`,
 `CASANON_OUTPUT_COLOR`, and `CASANON_DEBUG` override their config values.
@@ -96,5 +123,5 @@ atomically replaced with mode `0600` when discovered nodes are saved.
 `--shell completions SHELL` and `--shell init SHELL` provide shell integration
 for bash, zsh, fish, and PowerShell. `SHELL` may be omitted to use the shell
 named by the `SHELL` environment variable; `pwsh` is accepted as a PowerShell
-alias. Remaining admin resource groups, primary promotion, self-update, and
-full server-command parity remain unfinished.
+alias. Remaining admin resource groups, primary promotion, and full
+server-command parity remain unfinished.

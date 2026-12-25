@@ -484,6 +484,9 @@ schedule is configured. `database_check` runs every minute,
 `session_cleanup` every 15 minutes, `token_cleanup` every 15 minutes,
 `ip_block_cleanup` every minute, and `security_cleanup` daily at 03:30.
 Blocklist updates run only when blocklists and automatic updates are enabled.
+When Tor is enabled and installed, `tor_health` checks the authenticated Tor
+control port every 10 minutes and requests a managed restart if Tor is no
+longer bootstrapped.
 Schedules support standard five-field cron expressions and `@every` intervals
 of at least 10 seconds. Schedule edits made in the authenticated admin page or
 API are persisted in `server.db` and loaded at startup. Other AI.md scheduled

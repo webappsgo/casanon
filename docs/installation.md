@@ -66,8 +66,10 @@ ports on all host interfaces. That default is appropriate only when public
 gateway access is intended; otherwise restrict sources in Casanon and the
 host firewall before exposing those ports. The all-in-one image provisions
 PostgreSQL and Valkey, and the application can use PostgreSQL through its
-database settings. Valkey-backed application integration and full remote
-database schema conformance still require verification before production use.
+database settings. Casanon can connect to Valkey or Redis for shared
+rate-limit counters; configure the cache with first-run `CACHE_URL` or the
+`cache.*` settings described in [configuration](configuration.md). Cluster
+orchestration and full remote database schema conformance remain unfinished.
 
 ## Operating-system services
 

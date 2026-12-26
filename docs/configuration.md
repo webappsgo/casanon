@@ -71,6 +71,10 @@ trusted-proxy learning, its sample threshold and window, change logging, and
 live reload. The current validator accepts `url_detection.min_samples` from 1
 through 1000 and `url_detection.sample_window` from 1 second through 24 hours.
 Learned hosts are retained for 30 days and capped at 1,000 rows.
+When no hostname source resolves, startup URL resolution uses the cached
+public IPv6 address first, then public IPv4. The server refreshes these through
+the built-in lookup services at startup and every 12 hours; if external IPv6
+lookup fails, it can use a global unicast IPv6 address from a local interface.
 
 AI.md defines a closed set of environment variables for configuration. There is
 no generic `CASANON_*` configuration override. Each variable is read only for
@@ -98,10 +102,10 @@ terminal and operational-detection variables follow their own rules.
 | `CASANON_UPDATE_ATTEMPT` | Internal self-update marker only. The updater sets it for the re-executed candidate; it is not an operator setting. |
 | `APPLICATION_NAME`, `APPLICATION_TAGLINE` | First run only. Seed `branding.title` and `branding.tagline`. |
 | `DATABASE_URL`, `DB_TYPE`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_TOKEN` | First run only. Seed database settings; `DATABASE_URL` takes precedence over the separate `DB_*` variables. Credentials are stored in `secrets.yml`. `DATABASE_DRIVER` is a deprecated alias for `DB_TYPE`. |
-| `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD` | First run only. Seed cache settings; `CACHE_URL` takes precedence over the separate `CACHE_*` variables. Credentials are stored in `secrets.yml`. |
+| `CACHE_URL`, `CACHE_TYPE`, `CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, `CACHE_PASSWORD` | First run only. Seed the cache connection; `CACHE_URL` takes precedence over separate settings. Credential-bearing URLs and `CACHE_PASSWORD` are saved to `secrets.yml`. |
 | `I2P_ENABLED` | First run only. Seeds `i2p.enabled`. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_PASSWORD`, `SMTP_FROM_NAME`, `SMTP_FROM_EMAIL` | First run only. Seed email settings; `SMTP_PASSWORD` is stored in `secrets.yml`. An unset `SMTP_HOST` leaves SMTP autodetection enabled. |
-| `CLUSTER_API_KEY`, `CLUSTER_API_SERVER` | Conditional cluster setup. Read on every start until the node joins a cluster, then ignored; the primary ignores `CLUSTER_API_SERVER`. These are not ordinary ongoing configuration overrides. |
+| `CLUSTER_API_KEY`, `CLUSTER_API_SERVER` | Not implemented. These variables do not currently start an automated cluster join or change server configuration. |
 
 Configuration references of the form `${NAME}` are also resolved at each
 configuration load using the operator-named environment variable. Operational
@@ -156,6 +160,15 @@ connection is saved, later changes to these variables are ignored and a
 warning names variables that differ. The all-in-one image supplies the
 PostgreSQL connection through `DB_TYPE`, `DB_HOST`, `DB_NAME`, `DB_USER`, and
 `DB_PASSWORD`; those values seed the connection on first run.
+
+Cache first-run seeding also recognizes `CACHE_URL`, `CACHE_TYPE`,
+`CACHE_HOST`, `CACHE_PORT`, `CACHE_DB`, `CACHE_USER`, and `CACHE_PASSWORD`.
+`CACHE_URL` accepts `valkey://`, `valkeys://`, `redis://`, `rediss://`, and
+`unix://` URLs and takes precedence over the separate variables. Without a
+type, `CACHE_HOST` selects Valkey. The port defaults to `6379`, the database
+index to `0`, and `CACHE_PORT` is ignored for a Unix socket. Credentials are
+saved to `secrets.yml`; after the first connection is saved, later environment
+changes are ignored and warnings name only differing variable names.
 
 Other first-run seeding recognizes `I2P_ENABLED` and the `SMTP_HOST`,
 `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_TLS`, `SMTP_FROM_NAME`,
@@ -241,6 +254,43 @@ precedence. Secret values are never returned by the settings API or logged.
 Settings updates retain the source layer for non-secret values, while secrets
 are written to the secret store.
 
+### Cache settings
+
+The cache defaults to process-local memory. `none` disables cache storage;
+`valkey` and `redis` use the Redis protocol and can share rate-limit counters
+across application processes. Cache settings are read from `server.yml`,
+recognized `server.d/*.yml` drop-ins, and `secrets.yml`; saved settings take
+precedence over first-run environment variables. A failed remote cache
+connection leaves process-local rate-limit counters active and reports the
+cache health check as unavailable.
+
+| YAML key | Default | Purpose |
+|----------|---------|---------|
+| `cache.type` | `memory` | `none`, `memory`, `valkey`, or `redis`. |
+| `cache.url` | empty | `valkey://`, `valkeys://`, `redis://`, `rediss://`, or `unix://` connection URL. A URL with userinfo or a `password`, `pwd`, `token`, or `authToken` query value is stored in `secrets.yml`. |
+| `cache.host` | `localhost` | Host name, IP address, or absolute Unix socket URL. |
+| `cache.port` | `6379` | TCP port; unused for Unix sockets. |
+| `cache.db` | `0` | Numeric database index. |
+| `cache.username` | empty | ACL user name. |
+| `cache.password` | empty | Write-only cache password stored in `secrets.yml`. |
+| `cache.tls` | `false` | Enable TLS for a connection configured with separate fields. |
+| `cache.tls_skip_verify` | `true` | Accept an unverified TLS certificate when TLS is enabled. Set to `false` to verify it. |
+| `cache.tls_ca` | empty | Private CA path; relative paths are under `{config_dir}/ssl/`. |
+| `cache.tls_cert` | empty | Client certificate path; relative paths are under `{config_dir}/ssl/`. |
+| `cache.tls_key` | empty | Client key path; relative paths are under `{config_dir}/ssl/`. |
+| `cache.pool_size` | `10` | Maximum Redis/Valkey connection pool size. |
+| `cache.min_idle` | `2` | Minimum idle Redis/Valkey connections. |
+| `cache.timeout` | `5s` | Dial, read, write, and health-check timeout. |
+| `cache.prefix` | `casanon:` | Prefix for keys written by Casanon. |
+| `cache.ttl` | `1h` | Default lifetime for entries without a caller-provided TTL. |
+| `cache.cluster` | `false` | Connect using Redis/Valkey Cluster semantics. |
+| `cache.cluster_nodes` | empty list | Cluster node addresses, such as `node1:6379`. |
+
+When `cache.url` is set, it selects the backend and overrides the separate
+connection fields. Valkey/Redis TLS URL schemes enable TLS. Client certificate
+and key paths must be configured together. Cache settings are restart-required;
+saving a new connection does not replace the active client.
+
 All `db.*` settings below are restart-required under AI.md; the active database
 is never switched by a settings save. Their types are shown by the value shape
 in the defaults column.
@@ -302,6 +352,13 @@ between 03:00 and 05:59 on their first run and persist that schedule. The
 Trivy OCI database when `data.trivy.enabled` is `true`. Their noncritical
 health checks are `cve_nvd` and, when enabled, `trivy_db`; both become degraded
 after 72 hours without a fresh copy.
+
+`backup_daily` is enabled by default. It snapshots once, writes a cumulative
+differential against the newest full backup, then writes a full archive from
+the same snapshot. The first run creates only the full archive. `backup_hourly`
+is disabled by default; when enabled, it replaces one cumulative differential
+against the newest full archive. Both tasks can be disabled in scheduler
+settings.
 | `web.security.policy` | Optional disclosure-policy Markdown, limited to 65,536 UTF-8 bytes; empty or whitespace uses the built-in policy |
 | `web.announcements.enabled` | Show active public announcements; defaults to `true` |
 | `web.announcements.messages` | List of announcement objects with unique `id`, `type`, `title`, `message`, ISO 8601 `start` and `end`, and `dismissible`; defaults to an empty list |
@@ -312,7 +369,16 @@ after 72 hours without a fresh copy.
 | `privacy.data.sharing` | List of configured sharing conditions, timing, and data involved |
 | `privacy.retention.period` | Operator-supplied retention statement |
 | `privacy.retention.export_available`, `privacy.retention.deletion_available` | Whether the Privacy page says export or deletion is available; defaults to `true` |
-| `privacy.consent.*` | Consent banner message(s), policy link and version, button labels, and preference controls |
+| `privacy.consent.show_until_acknowledged` | `true` | Keep showing the consent banner until the visitor acts; a valid consent cookie suppresses it. |
+| `privacy.consent.message` | Built-in notice that essential cookies are used and preferences and analytics require consent | Banner text when the instance does not declare that data is sold or shared for value. |
+| `privacy.consent.message_if_sold` | Built-in notice that data may be shared or sold as described in the privacy policy | Banner text when `privacy.data.sold` is `true`. |
+| `privacy.consent.policy_text` | `Privacy Policy` | Text for the privacy-policy link. |
+| `privacy.consent.policy_url` | `/server/privacy` | Relative path or HTTPS URL for the privacy policy. |
+| `privacy.consent.policy_version` | `1` | Version recorded when the visitor saves consent. |
+| `privacy.consent.buttons_decline` | `Decline` | Decline button text. |
+| `privacy.consent.buttons_accept` | `I Agree` | Accept button text. |
+| `privacy.consent.show_preferences` | `true` | Show the granular preference link. |
+| `privacy.consent.preferences_text` | `Manage Preferences` | Granular preference link text. |
 | `privacy.cookies.preferences_enabled`, `privacy.cookies.analytics_enabled` | Whether visitors may opt into these cookie categories; both default to `true` |
 | `privacy.third_party.services` | Operator-supplied third-party service, purpose, data sent, and HTTPS policy URL entries |
 | `tracking.type` | Analytics provider: empty disables tracking; supported values are `google`, `matomo`, `piwik`, `owa`, `fathom`, `plausible`, `umami`, `simple`, `cloudflare`, and `none` |
@@ -483,6 +549,10 @@ minute and hour from 03:00 through 05:59 for `geoip_update` (on Sundays),
 schedule is configured. `database_check` runs every minute,
 `session_cleanup` every 15 minutes, `token_cleanup` every 15 minutes,
 `ip_block_cleanup` every minute, and `security_cleanup` daily at 03:30.
+`public_ip_refresh` performs an initial refresh before startup output and then
+runs every 12 hours by default; set `scheduler.public_ip_refresh.enabled` to
+`false` to disable the startup and scheduled external refreshes. Its cached
+result is used only after the configured and hostname-based URL sources.
 Blocklist updates run only when blocklists and automatic updates are enabled.
 When Tor is enabled and installed, `tor_health` checks the authenticated Tor
 control port every 10 minutes and requests a managed restart if Tor is no
@@ -609,6 +679,24 @@ empty list allows IPv4 and IPv6 clients. DNS-over-TLS is
 available on port 853 when certificate lookup succeeds, and uses the same
 source-range policy as UDP/TCP and DoH. The DNS bind address is configurable.
 
+### Debug endpoints
+
+Debug endpoints are available only when `--debug` or a truthy `DEBUG` enables
+the debug flag. `--mode debug` and `MODE=debug` enable it by default; an
+explicit false debug flag keeps the endpoints off. With the flag off, the
+root `/debug/*` paths return `404`. With it on, every debug request requires
+`Authorization: Bearer {server.token}`. The versioned API has no debug alias.
+The authenticated tree provides pprof, redacted expvar output, safe
+configuration details, registered routes, cache and database diagnostics,
+scheduler status, memory and goroutine summaries, the themed error-page check,
+and the component gallery. Query values and referrer query strings are
+redacted from debug logs. Debug request and response headers are logged with
+credential, cookie, and session values replaced by `xxxxx`. Request and
+response bodies are omitted unless `debug.log_bodies` is `true`; JSON and
+URL-encoded form fields with sensitive names are redacted, and unsupported or
+invalid formats are logged as redacted markers. `debug.max_body_log_size`
+limits captured body bytes and marks truncated records.
+
 ### Remote syslog
 
 Remote syslog delivery is disabled by default and runs asynchronously. It
@@ -708,3 +796,20 @@ The server accepts `--address`, `--port`, `--baseurl`, `--mode`, `--color`,
 is skipped for service-managed or container starts; Windows remains in the
 foreground and reports that daemon mode is unsupported.
 Run `casanon --help` for the complete current flag list.
+
+### Internationalization
+
+| YAML key | Default | Purpose |
+|----------|---------|---------|
+| `i18n.available_languages` | `[en, es, fr, de, it, ar]` | Enabled locales offered by the Preferences picker and considered for `Accept-Language`. The six required locales must remain enabled; additional registered locales can be narrowed. |
+| `i18n.default_language` | `en` | Supported locale used when the request has no supported `lang` query, language cookie, or `Accept-Language` match. |
+
+The public language preference is changed only from `/server/preferences`.
+Its language select lists enabled locales by registry native name and starts with
+Automatic, which follows request detection. A supported `?lang=` query selects
+that response and is stored for one year only when the Preferences consent
+category is accepted. Otherwise it affects only that response. Selecting
+Automatic removes the language cookie. Request detection uses the supported
+query value, then the language cookie, then the best supported
+`Accept-Language` match, then `i18n.default_language`, and finally English.
+Unsupported or disabled explicit query and cookie values resolve to English.

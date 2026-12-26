@@ -25,6 +25,13 @@ thresholds, IP-block escalation, and the administrator path. Further
 authorization, audit-event, and secret-lifecycle requirements remain tracked
 in the implementation backlog.
 
+The `admin_session` browser cookie is HMAC-SHA256 signed with the shared
+`cookie_signing_key`, scoped to `/`, and accepted only when its signature
+matches the current key or the previous key during its seven-day overlap.
+Unsigned, malformed, or invalidly signed values are treated as absent. The
+global `cookie_key_rotation` task rotates the key after 90 days and records the
+rotation in the security audit log.
+
 Trusted source ranges appear on the administrator allowlist page. Entries from
 configuration are read-only; persistent entries added by administrators are
 audited and applied immediately. Allowlisted addresses bypass the configured

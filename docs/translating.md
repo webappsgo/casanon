@@ -3,13 +3,16 @@
 ## Current status
 
 The server embeds English, Spanish, French, German, Italian, and Arabic locale
-catalogs. Their keys, metadata, and placeholders are checked for parity. The
+catalogs. The `src/common/i18n` registry is the source for codes, names,
+directions, and CLDR plural categories; tests require its entries, locale
+metadata, embedded files, and default enabled set to agree. Keys and
+placeholders are also checked for parity. The
 catalogs localize shared public and administrator shells, public fixed-page
 copy, preferences, login and consent copy, the MCP and GraphQL guides, and
 selected admin pages including Firewall, I2P, metrics, logs, profile, and API
 tokens. Other admin pages, some account/error copy, API messages, and CLI output
-remain English. The language preference form currently offers English only,
-although request language negotiation recognizes the shipped locales. Every
+remain English. The language preference form lists all six shipped locales by
+native name and includes an Automatic option showing the detected language. Every
 registered fixed server page is checked in all six locales for its negotiated
 `lang`, text direction, labelled controls, CSRF fields, and accessible card
 structure. Text direction comes from locale metadata, so Arabic pages render
@@ -23,7 +26,9 @@ English strings in `src/common/i18n/locales/en.json` are the source.
 Translators never edit that file. Update an existing language by editing only
 its locale file at `src/common/i18n/locales/{lang}.json`. To add a language,
 submit its locale file together with its registry entry (native name, text
-direction, and CLDR plural categories) and documentation update. Open a pull
+direction, and CLDR plural categories) and documentation update. The
+`i18n.available_languages` default is derived from that registry; configured
+lists retain all six required languages. Open a pull
 request or send the file to the maintainer.
 
 An AI assistant drafts translations for languages it can translate reliably;

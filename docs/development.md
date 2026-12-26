@@ -19,6 +19,11 @@ make test
 Build products and caches are written outside the checkout under the
 project-scoped temporary directory. `make test` runs the Go analysis and unit
 suite, then builds and exercises the real server and CLI binaries in Docker.
+The Go suite also checks the shipped read-only remote data and service URLs
+with `HEAD` and a one-byte ranged `GET` fallback. It fails when the real
+request method returns `404` or `410`; transient network/provider failures,
+missing credentials, unsupported methods, and state-changing endpoints are
+reported as explicit skips.
 The binary tier covers selected public pages and health/API routes, first-run
 setup, administrator login, the listed admin-page smoke routes, the scheduler
 API, and the administrator appearance-preferences form and Bearer-token API,
@@ -90,19 +95,23 @@ tests/e2e.sh
 
 The runner warms the Go module cache in Docker before creating an internal
 Docker network for the Chromium sidecar and Go test container. It exercises
-server-rendered responses, no-JavaScript login workflows, full-browser route
-and theme behavior, responsive hero layouts from 320 to 1920 pixels, and
-ordinary-tab cleanup of a previous service worker and its caches. The test
-server uses an ephemeral HTTPS certificate so Chromium exposes service-worker
-APIs; certificate checks are ignored only in the isolated browser sidecar. Go
-module/build caches and per-run artifacts stay under the project-scoped
-temporary directory. The runner removes its sidecar, test container, and
-network on exit. Failure screenshots and page HTML are retained for diagnosis;
-successful run artifacts are removed. Broader installed-app, shared-profile,
-and offline-cache E2E scenarios remain unfinished.
+server-rendered responses, no-JavaScript login workflows, authenticated admin
+navigation, full-browser route and theme behavior, responsive page layouts,
+the component gallery across theme and direction variants, service-worker
+cleanup and updates, offline recovery, and an installed-app update prompt. The
+test server uses an ephemeral HTTPS certificate so Chromium exposes
+service-worker APIs; certificate checks are ignored only in the isolated
+browser sidecar. Go module/build caches and per-run artifacts stay under the
+project-scoped temporary directory. The runner removes its sidecar, test
+container, and network on exit. Failure screenshots and page HTML are retained
+for diagnosis; successful run artifacts are removed. Feature-by-feature
+coverage for every product workflow and shared-profile PWA behavior remain
+unfinished.
 The E2E runner uses the same `PROJECT_TMP_DIR`, `GO_CACHE`, `GO_BUILD`,
 `DOCKER_TIMEOUT`, `DOCKER_MEM`, and `DOCKER_CPUS` overrides. Its browser test timeout defaults to 1800 seconds and can be overridden with
-`CASANON_E2E_TIMEOUT` in seconds.
+`CASANON_E2E_TIMEOUT` in seconds. When Docker's default address pools are
+exhausted, set `E2E_NETWORK_SUBNET` to an unused private CIDR (for example,
+`10.251.0.0/24`) for the internal test network.
 
 ## Product specifications
 

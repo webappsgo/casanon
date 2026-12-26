@@ -72,9 +72,11 @@ by the Makefile.
 The repository includes standard, development, and all-in-one Docker image
 definitions under `docker/`. The DNS, HTTP proxy, and SOCKS listeners and the
 SQLite, libSQL, PostgreSQL, MySQL/MariaDB, and Microsoft SQL Server storage
-adapters are implemented. Aggregate bandwidth enforcement and Valkey-backed
-application integration remain incomplete. See [installation](docs/installation.md)
-for deployment status and listener exposure defaults.
+adapters are implemented. The cache supports memory, Valkey, and Redis, and
+remote cache deployments share rate-limit counters across processes. Cluster
+orchestration and aggregate bandwidth enforcement remain incomplete. See
+[installation](docs/installation.md) for deployment status and listener
+exposure defaults.
 
 ### Docker Compose
 
@@ -149,6 +151,16 @@ and [translation guide](docs/translating.md) before operating or contributing
 to the project. The canonical documentation link points to the repository
 docs tree while no hosted documentation site answers.
 
+## Languages
+
+The server embeds six locale catalogs: English (`en`), Spanish (`es`), French
+(`fr`), German (`de`), Italian (`it`), and Arabic (`ar`). Choose a language on
+`/server/preferences`; Automatic follows the request's detected language.
+Translation coverage for some administrator pages, account and error messages,
+API responses, and CLI output is still incomplete. See the
+[translation guide](docs/translating.md) for current coverage and contribution
+instructions.
+
 ## API
 
 The project-defined DNS-over-HTTPS endpoint is `GET` and `POST /dns-query`, as
@@ -194,10 +206,12 @@ Tor and I2P bootstrap. I2P polling ends when it becomes healthy or reports
 `unavailable`; `REQUIRE_OVERLAY=1` makes unavailable or timed-out bootstrap a
 failure, while the default permits a skip. Missing-provider checks use
 nonexistent configured binary paths without moving installed packages. Run
-`tests/e2e.sh` for the on-demand, Docker-isolated browser check of homepage
-hero alignment and an action-bearing fixture at the configured responsive
-breakpoints. The focused geometry check is not part of `make test` and does not
-yet cover the full three-tier, all-page E2E suite required by AI.md. See
+`tests/e2e.sh` for the on-demand, Docker-isolated browser suite. It covers
+server-rendered and no-JavaScript workflows, authenticated admin navigation,
+responsive page layouts, the component gallery, service-worker cleanup and
+updates, offline recovery, and an installed-app update prompt. This suite is
+not part of `make test`; feature-by-feature browser coverage for every product
+workflow remains unfinished. See
 [development documentation](docs/development.md) for runner isolation and
 artifact behavior.
 Review [IDEA.md](IDEA.md) for the product definition, [SPEC.md](SPEC.md) for
@@ -221,4 +235,6 @@ This software is provided "as is" without warranty of any kind. Use at your own 
 
 ## License
 
-Licensed under the [MIT License](LICENSE.md).
+Source code is licensed under the [MIT License](LICENSE.md). Built binaries and
+container images are licensed under GPL-3.0-or-later; see the license details
+and bundled dataset attributions in [LICENSE.md](LICENSE.md).

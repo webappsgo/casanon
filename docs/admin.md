@@ -498,9 +498,24 @@ routes at `/api/v1/server/administration/scheduler` and its task-specific
 subroutes. Five-field cron schedules accept numeric values, lists, ranges, and
 steps; month and weekday names are also accepted case-insensitively (for
 example, `0 3 * JAN-MAR MON-FRI`).
+The `public_ip_refresh` task runs at startup and every 12 hours by default.
+It tries the built-in IP lookup services in order over IPv4 and IPv6,
+accepts only a bare public address, and uses a global interface IPv6 address
+when external IPv6 lookup is unavailable. Its cached addresses are used for
+startup URL resolution after higher-priority host sources.
+The required global `cookie_key_rotation` task runs daily at 03:20 by default.
+It rotates `cookie_signing_key` after 90 days, retains the previous key for a
+seven-day verification overlap, and records the change in the security audit
+log.
 The public health endpoint also checks that the scheduler completed a polling
 cycle within the last two minutes; a stale or missing heartbeat marks that
 component unhealthy and degrades the overall service status.
+The optional `disk_check` task runs the disk availability probe every five
+minutes and can be disabled from the scheduler settings.
+The required `healthcheck_self` task runs every five minutes and requests
+`/api/v1/server/healthz` through the listener's loopback address. HTTP 200 and
+maintenance-mode HTTP 503 count as successful self-checks; HTTPS checks skip
+public-certificate verification because they connect to the local listener.
 
 The Server information page at `/server/administration/info` displays the
 running build version, commit and build date, operating system, architecture,
@@ -549,6 +564,14 @@ failure before live files change recovers service operation; a failure after
 live files change remains in maintenance for operator recovery. The
 Bearer-token status endpoint is
 `GET /api/v1/server/administration/backup/restore/status`.
+
+The scheduled daily backup takes one snapshot, writes a differential archive
+against the newest full backup, then writes a full archive from that same
+snapshot. On the first run there is no base, so only the full archive is
+created. If the scheduled backup password changed since the base full, the
+differential is skipped and a new full is written with the current password.
+The optional hourly task replaces one cumulative differential against the
+newest full backup and stays disabled until enabled in the scheduler.
 
 For offline recovery, stop the server and run
 `casanon --maintenance restore [backup-file]`; non-interactive use also needs

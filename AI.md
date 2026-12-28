@@ -55427,45 +55427,42 @@ docker run --rm \
     #
     # Test ALL project-specific endpoints defined in IDEA.md
 
-    echo '=== Admin Setup & API Token Creation ==='
-    # Rotate the pending setup token through a root-only TTY command; never scrape logs
+    echo '=== Ordered Admin Setup & API Token Creation ==='
+    SETUP_API="http://localhost:64580/api/{api_version}/server/{admin_path}/setup"
     SETUP_TOKEN=\$(script -qefc "/app/\${PROJECT_NAME} --maintenance setup-token" /dev/null | sed -n 's/^Setup token (shown once): //p' | tr -d '\r')
+    [ -n \"\$SETUP_TOKEN\" ] || fail 'setup token was not disclosed on the operator TTY'
 
-    if [ -n \"\$SETUP_TOKEN\" ]; then
-        echo \"Setup token rotated through the root-only TTY command\"
+    # Verify the setup token before writing any setup state.
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        \"\$SETUP_API/verify\" >/dev/null || fail 'setup token verification'
 
-        # Create admin account
-        curl -q -LSsf -X POST \\
-            -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
-            -H \"Content-Type: application/json\" \\
-            -d '{\"username\":\"testadmin\",\"password\":\"TestPass123!\"}' \\
-            http://localhost:64580/api/{api_version}/server/{admin_path}/setup/account || echo 'Admin setup failed (may already exist)'
+    # Step 1: create the pending admin account.
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        -H \"Content-Type: application/json\" \\
+        -d '{\"username\":\"testadmin\",\"email\":\"testadmin@example.invalid\",\"password\":\"TestPass123!\",\"confirm_password\":\"TestPass123!\"}' \\
+        \"\$SETUP_API/account\" >/dev/null || fail 'setup account step'
 
-        # Login and get session
-        SESSION=\$(curl -q -LSsf -X POST \\
-            -H \"Content-Type: application/json\" \\
-            -d '{\"username\":\"testadmin\",\"password\":\"TestPass123!\"}' \\
-            http://localhost:64580/api/{api_version}/server/auth/login | grep -oP '\"token\":\\s*\"\\K[^\"]+' || echo '')
+    # Step 2: the response is the one-time disclosure and acknowledgement of the admin API token.
+    API_TOKEN=\$(curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        \"\$SETUP_API/token\" | jq -er '.data.token | select(type == "string" and length > 0)') || fail 'setup token step or one-time token response'
+    [ -n \"\${API_TOKEN:-}\" ] || fail 'setup token response did not contain an API token'
 
-        if [ -n \"\$SESSION\" ]; then
-            echo '✓ Admin login successful'
+    # Steps 3–5 save the default server configuration, disable optional 2FA, and keep service defaults.
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        -H \"Content-Type: application/json\" -d '{}' \\
+        \"\$SETUP_API/config\" >/dev/null || fail 'setup config step'
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        -H \"Content-Type: application/json\" -d '{\"two_factor\":false}' \\
+        \"\$SETUP_API/security\" >/dev/null || fail 'setup security step'
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        -H \"Content-Type: application/json\" -d '{}' \\
+        \"\$SETUP_API/services\" >/dev/null || fail 'setup services step'
 
-            # Generate API token for CLI/Agent testing
-            API_TOKEN=\$(curl -q -LSsf -X POST \\
-                -H \"Authorization: Bearer \$SESSION\" \\
-                http://localhost:64580/api/{api_version}/server/{admin_path}/{admin_username}/profile/token | grep -oP '\"token\":\\s*\"\\K[^\"]+' || echo '')
-
-            if [ -n \"\$API_TOKEN\" ]; then
-                echo \"✓ API token created: \${API_TOKEN:0:12}...\"
-            else
-                echo 'API token creation failed (continuing without token)'
-            fi
-        else
-            echo 'Admin login failed (continuing without session)'
-        fi
-    else
-        echo 'No setup token found (server may already be configured)'
-    fi
+    # Step 6: activate the pending admin and invalidate the setup token.
+    curl -q -LSsf -X POST -H \"Authorization: Bearer \$SETUP_TOKEN\" \\
+        -H \"Content-Type: application/json\" -d '{}' \\
+        \"\$SETUP_API/complete\" >/dev/null || fail 'setup completion step'
+    echo '✓ All setup steps completed; setup API token is ready for CLI/Agent tests'
 
     echo '=== Binary Rename Tests ==='
     # Test that binaries show ACTUAL name in --help/--version (not hardcoded)

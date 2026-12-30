@@ -789,6 +789,8 @@ The keys are `smtp.mx.*`, `smtp.submission.*` and `smtp.smtps.*` and the overrid
 | Rule | Description |
 |------|-------------|
 | Run history cleanup | After a successful run, the AI has standing permission to delete every older completed failed run and its logs for the same workflow and ref, without asking. If no successful run exists for that workflow/ref, retain failures for diagnosis. Preserve running and successful runs, tags, releases and published artifacts. The provider is the one `git remote get-url origin` names (GitHub, Gitea, Forgejo, GitLab and so on); use existing authenticated access to it only; never add credentials, secrets or permissions. Artifact retention remains separate. |
+| **Container-written files** | A CI step or script that mounts a host directory into a container leaves it removable by the user that cleans it: the container runs as that user (`--user "$(id -u):$(id -g)"`), or, when it must run as root or the service account, it removes or `chown`s the files back from inside a container before it exits (in the cleanup trap). A cleanup that cannot delete is a defect, never hidden with `\|\| true`. |
+| **Scripts CI calls** | A script that both a developer and CI run starts a toolchain container only when it is not already in one: inside a container (`/.dockerenv`, `/run/.containerenv` or `$container`) that has the tool on `PATH` it runs the tool directly, because a job container has no Docker client or daemon. A tool found on a bare host or runner never counts. A job that must start containers (image build, image scan, database compatibility) runs on the host runner with no `container:`. |
 | **Shell context values** | In GitHub Actions, Gitea Actions and Forgejo Actions, pass every `github.*` value used by a `run:` script through that step's `env:` map and use the shell variable. Never interpolate a context expression directly into shell text. This rule covers `run:` scripts; provider expressions in YAML fields such as `if:`, `with:` and `env:` remain valid. |
 | **NEVER use Makefile in CI** | Workflows have explicit commands with all env vars |
 | **GitHub/Gitea/Jenkins must match** | Same platforms, same env vars, same logic |
@@ -960,7 +962,7 @@ CI workflows reference the image directly: `container: image: casjaysdev/go:late
 - `image-scan` (Trivy) — conditional on Dockerfile present; builds its own image first (host-runner job, no `needs`)
 
 **GitHub Actions job ordering (`needs:`):**
-- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image, so the weekly schedule still runs it; GitLab alone splits it into `image-build` then `image-scan`, joined by `needs`, because the Trivy image has no Docker client, and both run on the same schedule); every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` (those are host-runner jobs: they need the host Docker daemon); security jobs also run on weekly schedule via `if:` conditions
+- `ci.yml`: `lint`, `test`, `secret-scan`, `workflow-policy`, `vuln-scan` in parallel → `build` (needs lint + test); coverage collection and the 60% enforcement are steps of the `test` job, never a separate job; `image-scan` has no `needs` (it builds its own image with `--pull --no-cache`, so the weekly schedule still runs it; GitLab alone splits it into `image-build` then `image-scan`, joined by `needs`, because the Trivy image has no Docker client, and both run on the same schedule); every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` (those are host-runner jobs: they need the host Docker daemon); security jobs also run on weekly schedule via `if:` conditions
 - `licenses.yml` (recommended, not required): the one `check-licenses` job, independent of `ci.yml` (on GitLab and Jenkins a project that automates the check runs the same `scripts/verify-licenses.sh` in the `security` stage and the `Security` stage); it is the GitHub, Gitea and Forgejo form of the check
 - `release.yml`: `build` → `release` (needs: build); all build jobs run inside `container: image: casjaysdev/go:latest`
 - Cross-workflow ordering via branch protection; never `workflow_run`
@@ -22205,9 +22207,9 @@ The one other recipient key is `tor.contact_email`, the only address shown on To
 
 Do NOT introduce flat aliases, duplicate names, or migration shims for contact recipients unless the user explicitly requests a migration feature.
 
-### Admin Panel — `/server/{admin_path}/notifications`
+### Admin Panel — `/server/{admin_path}/contact`
 
-Single page with four tabs (Admin / Security / Abuse / General). Each tab shows email + webhooks for that role with "test" buttons that send a sample notification through every configured transport.
+Single page with four tabs (Admin / Security / Abuse / General). Each tab shows the email and webhook URLs of that role, with "test" buttons that send a sample notification through every configured transport; the General tab also holds `contact.dpo.email` and `contact.dpo.name`. The page and `/api/{api_version}/server/{admin_path}/contact` read and write exactly the `contact.{role}.email`, `contact.{role}.webhooks_{transport}` and `contact.dpo.*` keys; a webhook secret is never returned or shown, and an unknown key answers `422`. The Contact page editor's "Recipient email" edits the same `contact.general.email`. `tor.contact_email` belongs to the Tor page. The notification policy (`notify.*`) is a different page, `/server/{admin_path}/notifications`.
 
 ## Analytics Tracking
 
@@ -36907,6 +36909,7 @@ var validAdminRootPaths = map[string]bool{
     "breaches": true,
     "cluster": true,
     "compliance": true,
+    "contact": true,
     "database": true,
     "domains": true,
     "email": true,
@@ -37922,6 +37925,7 @@ Admin Panel Header:
 | `/server/{admin_path}/announcements` | GET | Announcements | The announcements form: the enable toggle and the message list; its `POST` action is the same path and pairs with `PATCH /api/{api_version}/server/{admin_path}/announcements` |
 | `/server/{admin_path}/footer` | GET | Footer | The custom footer HTML with its sanitized and rendered previews; its `POST` action is the same path and pairs with `PATCH /api/{api_version}/server/{admin_path}/footer` |
 | `/server/{admin_path}/notifications` | GET | Notifications | Server-wide notification policy |
+| `/server/{admin_path}/contact` | GET | Contacts | Contact recipients and webhooks of each role |
 | `/server/{admin_path}/admins` | GET | Administrators | your own admin account, the aggregate admin count and the invitations the signed-in admin created, with the create form (its action is `POST /server/{admin_path}/admins/invite`, below) and the manage-by-username form (`POST /server/{admin_path}/admins/manage`, below) |
 | `/server/{admin_path}/security/auth/{kind}` | GET | Identity Providers | The provider list of one kind (`{kind}` is `oidc`, `ldap` or `saml`: three rows; each kind has `/server/{admin_path}/security/auth/{kind}/new` and `/server/{admin_path}/security/auth/{kind}/{provider}` pages in the nested table) |
 | `/server/{admin_path}/nodes/settings` | GET | Node Settings | Cluster settings and this node's identity |
@@ -38017,6 +38021,8 @@ The page shows the translated message of that code with the same status, and an 
 | `POST /server/{admin_path}/email` | the SMTP settings | `PATCH /api/{api_version}/server/{admin_path}/email` |
 | `POST /server/{admin_path}/email/test` | `to` (recipient) | `POST /api/{api_version}/server/{admin_path}/email/test` |
 | `POST /server/{admin_path}/notifications` | the `notify.*` keys of the Notifications section | `PATCH /api/{api_version}/server/{admin_path}/notifications` |
+| `POST /server/{admin_path}/contact` | the `contact.*` keys of the Contacts page | `PATCH /api/{api_version}/server/{admin_path}/contact` |
+| `POST /server/{admin_path}/contact/test` | `role` (`admin`, `security`, `abuse` or `general`) | `POST /api/{api_version}/server/{admin_path}/contact/test` |
 | `POST /server/{admin_path}/security/settings` | the security settings | `PATCH /api/{api_version}/server/{admin_path}/security/settings` |
 | `POST /server/{admin_path}/url` | the keys of the URL Detection table ("URL settings API contract") | `PATCH /api/{api_version}/server/{admin_path}/url/settings` |
 | `POST /server/{admin_path}/security/auth` | the authentication policy fields | `PATCH /api/{api_version}/server/{admin_path}/security/auth` |
@@ -39040,6 +39046,9 @@ Setup writes every choice to the file that supplies that key, which on a fresh i
 | `/api/{api_version}/server/{admin_path}/privacy` | PATCH | Update those settings (validated; an invalid value is rejected with `422 VALIDATION_FAILED`); the page form is `POST /server/{admin_path}/privacy` with the same fields |
 | `/api/{api_version}/server/{admin_path}/notifications` | GET | The server-wide `notify.*` policy the page edits |
 | `/api/{api_version}/server/{admin_path}/notifications` | PATCH | Update that policy (validated; the page form is `POST /server/{admin_path}/notifications`) |
+| `/api/{api_version}/server/{admin_path}/contact` | GET | The contact recipients and webhook URLs (never a webhook secret) |
+| `/api/{api_version}/server/{admin_path}/contact` | PATCH | Update them (validated; the page form is `POST /server/{admin_path}/contact`) |
+| `/api/{api_version}/server/{admin_path}/contact/test` | POST | Send a sample notification through every transport of `role` |
 | `/api/{api_version}/server/{admin_path}/network/geoip` | GET | The GeoIP policy, with exactly the keys of the `geoip.*` Settings table and no others (`deny_countries`, `allow_countries`, `unknown_behavior`, `tor_behavior`, `content_restrictions`, `presets`), and the state of each database (`file`, `database_type`, `build_epoch`, `size`). There is no `action` field: `unknown_behavior` and `tor_behavior` carry that choice |
 | `/api/{api_version}/server/{admin_path}/network/geoip` | PATCH | Update the GeoIP policy; the writable fields are exactly the six above and an omitted field is unchanged (an unknown field answers `400`, an invalid value `422`). `deny_countries` and `allow_countries` are arrays of uppercase ISO 3166-1 alpha-2 codes; `unknown_behavior` and `tor_behavior` are `allow` or `block`; `presets` replaces the whole map (`name` matches `[a-z0-9_-]{1,64}`, at most 250 codes each). Selecting a preset only pre-fills a form and is not an API call; the page form is `POST /server/{admin_path}/network/geoip`, which also takes `preset_name` and `preset_source` (`deny` or `allow`) to save the submitted selection as one preset in the same request |
 | `/api/{api_version}/server/{admin_path}/network/geoip/update` | POST | Refresh the databases now (`202`, runs the `geoip_update` task once); the page form is `POST /server/{admin_path}/network/geoip/update` |
@@ -49162,7 +49171,7 @@ networks:
 **CI/CD workflows MUST:**
 - Use explicit `go build` commands with all flags visible
 - Never use a host path for caches other than the canonical project-scoped root `${TMPDIR:-$HOME/.local/tmp}/{project_org}/{internal_name}` (bind-mounted into the containers the build starts itself, which is local development and Jenkins; in a provider job container the same paths exist inside the container and are not host mounts; no checkout, home-directory or provider-specific tree); a provider-native cache (`actions/cache` on GitHub, Gitea and Forgejo, `cache:` on GitLab) is optional, and no template workflow is required to define one
-- Set VERSION, COMMIT_ID, BUILD_EPOCH explicitly in every workflow that builds an artifact or an image (release, beta, devel, docker); the `ci.yml` compile gate builds nothing that ships and needs none of them (BUILD_DATE is derived from BUILD_EPOCH for Docker OCI labels only — it is not an ldflag)
+- Set VERSION, COMMIT_ID, BUILD_EPOCH explicitly in every workflow that builds an artifact or an image (release, beta, devel, docker); the `ci.yml` compile gate builds nothing that ships and needs none of them (BUILD_DATE is derived from BUILD_EPOCH for Docker OCI labels only — it is not an ldflag). An image-scan build ships nothing: it needs none of them and builds with `--pull --no-cache`, so it scans current packages.
 - Read `OFFICIAL_SITE` the same way in every provider: the first line of `site.txt` wins, otherwise the provider's secret or variable, otherwise empty. A non-empty value must be a one-line `http://` or `https://` URL made only of URL characters, checked BEFORE it reaches an env file, a `--build-arg` or the linker flags, and a failed check stops the job; the GitHub, Gitea, Forgejo, GitLab and Jenkins examples all carry these same checks
 - Build all platforms in matrix: the Release, Beta and Devel workflows build every target; the CI workflow's `build` job is a compile gate for the container's own platform
 - Auto-cancel older in-progress runs for the same ref on push workflows targeting `main`
@@ -52228,7 +52237,7 @@ image-build:
   services:
     - docker:dind
   script:
-    - docker build -t local/scan-target:ci -f docker/Dockerfile .
+    - docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
     - mkdir -p binaries
     - docker save local/scan-target:ci -o binaries/image.tar
   artifacts:
@@ -53874,7 +53883,7 @@ pipeline {
                     agent { label 'amd64' }
                     steps {
                         sh '''
-                            docker build -t local/scan-target:ci -f docker/Dockerfile .
+                            docker build --pull --no-cache -t local/scan-target:ci -f docker/Dockerfile .
                             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:latest \
                                 image --exit-code 1 --severity CRITICAL,HIGH local/scan-target:ci
                         '''
@@ -67853,7 +67862,7 @@ user:
 
 ### Mode: private
 
-**No public self-registration form. Only Server Admin can add new Regular User accounts — by invite link or by direct creation. Both paths end the same way: the user sets their own password via a one-time link.**
+**In `private` mode there is no public self-registration form: only Server Admin can add new Regular User accounts — by invite link or by direct creation. Both paths end the same way: the user sets their own password via a one-time link.**
 
 ```
 Admin Panel (/server/{admin_path}/users)
@@ -70479,6 +70488,7 @@ Organizations - only for projects with multi-user collaboration.
 | `/server/{admin_path}/email` | Email/SMTP settings |
 | `/server/{admin_path}/email/templates` | Email templates |
 | `/server/{admin_path}/notifications` | Notification settings |
+| `/server/{admin_path}/contact` | Contact recipients and webhooks |
 | `/server/{admin_path}/scheduler` | Scheduled tasks |
 | `/server/{admin_path}/backup` | Backup & restore |
 | `/server/{admin_path}/logs` | Log viewer |
@@ -72059,9 +72069,9 @@ When using remote database, the same tables are created but with appropriate typ
 
 **Character limits.** A `VARCHAR(n)` of the schema listings that holds user-entered text and is not an indexed key (for example `security_reports.credit_name`, 100 characters) is a limit of n Unicode characters. PostgreSQL and MySQL/MariaDB (utf8mb4) count characters, so the column keeps `VARCHAR(n)`. MSSQL `VARCHAR(n)` counts bytes and `NVARCHAR(n)` counts UTF-16 code units (two for a character outside the Basic Multilingual Plane), so on MSSQL the column is `NVARCHAR(2n)` (at most `NVARCHAR(4000)`), which holds every value the character validator accepts without truncation. An MSSQL database that holds the narrower `VARCHAR(n)` of an earlier version is upgraded by the idempotent schema step with `ALTER COLUMN` to `NVARCHAR(2n)`, keeping the column's nullability and default; the step widens only and never rewrites or truncates a value. Indexed and key columns keep the `VARCHAR(255)` / `NVARCHAR(255)` mapping of the table above.
 
-**Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the table above. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402300799` (`9999-12-31T23:59:59Z`), including round-trips through every schema-declared text timestamp. These tests run with the normal unit-test gate and do not require a database.
+**Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the table above. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The far boundary is `253402207200` (`9999-12-30T22:00:00Z`), the largest instant every supported timestamp type holds (Rust's `jiff` ends there), not the last second of year 9999. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402207200` (`9999-12-30T22:00:00Z`), including round-trips through every schema-declared text timestamp. These tests run with the normal unit-test gate and do not require a database.
 
-The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and the driver-test container (as an environment variable) and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-31T23:59:59Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
+The standalone `./tests/database_compatibility.sh` script runs directly from a quarterly scheduled CI job where supported and after a database driver, schema, or date/time mapping changes. It is never part of `make test` or exposed as a Makefile target; the fixed Makefile target set stays unchanged. The script starts each server engine itself as a disposable container named for the run and removes it on exit: PostgreSQL with trust authentication, MySQL and MariaDB with an empty root password, a libSQL server without authentication, and MSSQL with a password generated for that run, passed only to that container and the driver-test container (as an environment variable) and never printed. Its CI job therefore runs on the host runner, like `image-scan`, with no secrets configured. It uses only disposable local database instances in an isolated test environment, never production or managed services, and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run). It exercises every SQL driver supported by this template: bind and read back the signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200`, and round-trip the matching UTC date/time values `2038-01-19T03:14:07Z`, `2038-01-19T03:14:08Z`, `2040-01-01T00:00:00Z`, and `9999-12-30T22:00:00Z` using each driver's mapped types. For each schema-declared text timestamp, assert the column remains textual and round-trip the same RFC 3339 UTC values through the application parser. It asserts that schema types match the mapping table and fails on truncation, overflow, mapping mismatch, or changed values. MySQL and MariaDB must use `DATETIME`, never `TIMESTAMP`, so range behavior does not depend on server version or platform. The test binds values directly and does not depend on database-side Unix-time conversion functions. See [MySQL date and time types](https://dev.mysql.com/doc/refman/8.4/en/datetime.html) and [MariaDB `TIMESTAMP`](https://mariadb.com/docs/server/reference/data-types/date-and-time-data-types/timestamp).
 
 ## Database Schema
 
@@ -72102,7 +72112,7 @@ The standalone `./tests/database_compatibility.sh` script runs directly from a q
 | `id` | INTEGER | Primary key |
 | `username` | String | Admin username |
 | `email` | String | Admin email |
-| `password_hash` | String | Argon2id hash (PHC format) |
+| `password` | String | Argon2id hash (PHC format) |
 | `source` | String | `local`, `oidc:{provider}`, `ldap:{provider}`, `saml:{provider}` (null/`local` for wizard-created admins) |
 | `external_id` | String | Stable provider subject / LDAP unique ID / SAML NameID or mapped stable attribute (external admins) |
 | `groups` | JSON | Cached external groups/roles from last successful login (OIDC/LDAP groups or SAML group-attribute values) |
@@ -72126,21 +72136,21 @@ The standalone `./tests/database_compatibility.sh` script runs directly from a q
 | `id` | Integer | Primary key |
 | `username` | String | Unique (case-insensitive), 2-39 chars, alphanumeric + hyphen, no leading/trailing hyphen |
 | `email` | String | Unique, required |
-| `password_hash` | String | Argon2id hash (PHC format) |
+| `password` | String | Argon2id hash (PHC format); NULL only while `account_status` is `pending_activation` |
 | `display_name` | String | Optional |
 | `avatar_url` | String | Optional |
 | `bio` | Text | Optional |
 | `location` | String | Optional location (free text) |
 | `website` | String | Optional personal website URL |
 | `visibility` | String | Profile visibility: `public` (default), `private` |
-| `role` | String | User role |
+| `role_id` | Integer | The user's role (`server_roles.id`) |
 | `source` | String | `local`, `oidc:{provider}`, `ldap:{provider}`, `saml:{provider}` |
 | `external_id` | String | Stable provider subject / LDAP unique ID / SAML NameID or mapped stable attribute (external accounts) |
 | `groups` | JSON | Cached external groups/roles from last successful login (OIDC/LDAP groups or SAML group-attribute values) |
 | `last_sync` | Timestamp | Last successful OIDC/LDAP/SAML sync |
-| `email_verified` | Boolean | Email verified status |
-| `approved` | Boolean | Admin approved (if required) |
-| `disabled` | Boolean | Account disabled |
+| `verified` | Boolean | Email verified status |
+| `account_status` | String | `active`, `pending_activation` or `deleted` |
+| `enabled` | Boolean | `false` for a disabled account |
 | `timezone` | String | User timezone |
 | `created_at` | Timestamp | Account creation |
 | `updated_at` | Timestamp | Last update |
@@ -75209,7 +75219,7 @@ make docker
 
 ## DATE/TIME AND DATABASE COMPATIBILITY CHECKLIST
 
-- [ ] The ordinary unit-test suite covers signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402300799`, including schema-declared text timestamp round-trips; these checks need no database and run with the normal test gate
+- [ ] The ordinary unit-test suite covers signed 64-bit epoch values `2147483647`, `2147483648`, `2208988800`, and `253402207200`, including schema-declared text timestamp round-trips; these checks need no database and run with the normal test gate
 - [ ] `./tests/database_compatibility.sh` uses only disposable local databases and needs no CI secret and never requires, stores, logs, or commits a user, project, production, or managed-service credential (an engine that insists on a password gets a throwaway one generated for the run); it verifies each supported SQL driver against the schema mapping table (MySQL/MariaDB use `DATETIME`, never `TIMESTAMP`), runs directly from quarterly scheduled CI where supported and after driver/schema/date-time mapping changes, and is excluded from `make test` and from the fixed Makefile target set
 
 ## SECURITY AUDIT CHECKLIST

@@ -71795,7 +71795,8 @@ NEW NODE                                    EXISTING NODE
       "tls_key": ""
     },
     "encryption": {
-      "key_encrypted": "base64_encrypted_key"
+      "key_encrypted": "base64_encrypted_key",
+      "key_version": 1
     },
     "tls_files": {
       "encrypted": "base64_encrypted_map_of_file_name_to_content"
@@ -72123,11 +72124,15 @@ The standalone `./tests/database_compatibility.sh` script runs directly from a q
 |--------|------|-------------|
 | `id` | String | Primary key: the opaque, non-secret session id |
 | `token_hash` | String | SHA-256 hash of the session token the cookie carries (unique; the raw token is never stored) |
-| `ip_address` | String | Client IP |
+| `source` | String | `local`, or `oidc:{provider}`, `saml:{provider}`, `ldap:{provider}` |
+| `idp_sid`, `idp_sub` | String | IdP session id and subject of an OIDC session, else NULL |
+| `admin_id` | Integer | Foreign key to admins |
+| `auth_method` | String | `password`, `server_token` or `passkey` |
+| `ip_address` | String | Client IP (a location shown with a session is looked up from it, never stored) |
 | `user_agent` | String | Browser/client info |
-| `location` | String | GeoIP location |
 | `expires_at` | Timestamp | Session expiry |
 | `created_at` | Timestamp | Session start |
+| `last_active` | Timestamp | Last request; the idle timeout counts from it |
 
 #### Scheduler State Table
 
@@ -72221,11 +72226,13 @@ The standalone `./tests/database_compatibility.sh` script runs directly from a q
 | `id` | String | Primary key: the opaque, non-secret session id |
 | `user_id` | Integer | Foreign key to users |
 | `token_hash` | String | SHA-256 hash of the session token the cookie carries (unique; the raw token is never stored) |
-| `ip_address` | String | Client IP |
+| `source` | String | `local`, or `oidc:{provider}`, `saml:{provider}`, `ldap:{provider}` |
+| `idp_sid`, `idp_sub` | String | IdP session id and subject of an OIDC session, else NULL |
+| `ip_address` | String | Client IP (a location shown with a session is looked up from it, never stored) |
 | `user_agent` | String | Browser/client info |
-| `location` | String | GeoIP location |
 | `expires_at` | Timestamp | Session expiry |
 | `created_at` | Timestamp | Session start |
+| `last_active` | Timestamp | Last request; the idle timeout counts from it |
 
 #### Invites Table
 

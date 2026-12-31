@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612301451
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310625
 
 **Name**: {project_name}
 
@@ -794,7 +794,7 @@ The keys are `smtp.mx.*`, `smtp.submission.*` and `smtp.smtps.*` and the overrid
 | **Shell context values** | In GitHub Actions, Gitea Actions and Forgejo Actions, pass every `github.*` value used by a `run:` script through that step's `env:` map and use the shell variable. Never interpolate a context expression directly into shell text. This rule covers `run:` scripts; provider expressions in YAML fields such as `if:`, `with:` and `env:` remain valid. |
 | **NEVER use Makefile in CI** | Workflows have explicit commands with all env vars |
 | **GitHub/Gitea/Jenkins must match** | Same platforms, same env vars, same logic |
-| **VERSION precedence** | CI release = the pushed stable tag (`MAJOR.MINOR.PATCH`, optional leading `v` or `V`) with that letter stripped; CI beta = the pushed `-beta` tag (`YYYYMMDDHHMMSS-beta`, or `MAJOR.MINOR.PATCH-beta` with an optional leading `v` or `V`) with that letter stripped; CI devel = short commit id; CI never reads `release.txt`; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id, `devel` outside git) |
+| **VERSION precedence** | CI release = the pushed stable tag (`MAJOR.MINOR.PATCH`, optional leading `v` or `V`) with that letter stripped; CI beta = the pushed `-beta` tag (`YYYYMMDDHHMMSS-beta`, or `MAJOR.MINOR.PATCH-beta` with an optional leading `v` or `V`) with that letter stripped; CI devel = short commit id; CI never reads `release.txt`; local Makefile builds = `VERSION` env (user override, AI never sets it) > non-empty `release.txt` > devel rule (short commit id; outside git the UTC build time `%Y%m%d%H%M`) |
 | **Generated text is fully expanded** | Release notes, release names and descriptions, asset names and links, labels and any other text a workflow generates MUST contain real values, never a literal `${VAR}`, `${{ … }}` or a spec placeholder such as `{project_name}`. Shell: build a file with an unquoted heredoc or `printf` (a quoted heredoc is only for text that must stay literal). GitHub/Gitea/Forgejo YAML values use `${{ env.X }}`; shell `${X}` is not expanded there. GitLab keywords outside `script:` (`release:` name, description and assets, `artifacts:paths`) expand only `$VAR` / `${VAR}`, never `${VAR:0:7}` or `${VAR#v}`: compute the value in an upstream job and pass it with a dotenv report. Jenkins: Groovy `"…"` strings interpolate, `'…'` strings do not. Any workflow that builds its own notes or description file runs the guard step below before publishing |
 | **LDFLAGS** | `-s -w -X 'main.Version=...' -X 'main.CommitID=...' -X 'main.BuildEpoch=...' -X 'main.OfficialSite=...'` (BuildDate is NOT an ldflag — derived from BuildEpoch in `init()`) |
 | **Docker builds on every non-documentation push to `main`** | A non-documentation push to `main` builds the Docker image; version tags and `*-beta` tags build it too. No other branch is ever pushed (branches are local and temporary) |
@@ -2453,7 +2453,7 @@ This distinction exists for clarity. When referring to OS-level resources that b
 - Generated on first-run if no active admin exists in the database
 - Only the SHA-256 hash is stored in an owner-only file written atomically; disclose plaintext once on an interactive operator TTY. If unavailable, root may rotate the pending token with `--maintenance setup-token`, which requires an interactive TTY, replaces the hash atomically, invalidates the previous token immediately, and prints the replacement once. Never persist plaintext in a file, log, journal, or service-manager output. **Rotation order and a failed disclosure:** the command generates the token, replaces the hash atomically, and only then writes the plaintext to the TTY and flushes it; success (`0`) is reported only after that write succeeded. When the write or the flush fails (the terminal closed, an I/O error), the new hash is already the persisted state: the previous token is dead, the new plaintext is lost and setup stays pending, so the command exits `74` with `Error: the new setup token could not be displayed; run '--maintenance setup-token' again` on stderr. Nothing else is changed or needs repair: the operator runs the command again, which replaces the hash again and prints a token that is valid. No recovery path ever relies on a token that was not shown.
 - Token invalidated (file deleted) after successful setup completion
-- **Lifecycle (the persisted state).** Setup is PENDING while `{config_dir}/setup_token.txt` exists and no ACTIVE primary admin exists; the pending admin that the `account` step writes does not count, because it is not an account until `complete`. It is COMPLETE once the single `complete` transaction has activated the admin row, and the token file is deleted right after that commit. No other flag exists, except that the file's first line may be `recovery:{scope}:` followed by the hash: the RECOVERY-PENDING state, while an ACTIVE primary admin exists. The scope is `restore` (written by a restore to a new server, "Primary Admin Re-Setup on Restore"; the admin keeps its credentials and only re-authenticates) or `credentials` (written by `--maintenance setup` with the `credentials` scope; the admin sets a new password and receives a new `profile` token, "Credentials recovery"). A first line `recovery:` followed directly by the hash, written by an earlier version, is the `restore` scope. The file holds ONE scope: selecting `credentials` while `restore` is pending replaces it, and the replacement file (written atomically like every write of it) gets a second line `replaces:restore`: that line is the durable record that completing the recovery also performs the restore verification and so records `admin.restore_verified`. No other line exists, a `credentials` marker without it records only `admin.credentials_recovered`, and `--maintenance setup-token` keeps both lines when it rotates the hash. A crash between the commit and the deletion leaves an active primary admin plus a stray file WITHOUT that prefix: startup deletes the stray file and treats setup as complete; a `recovery:` file is never a stray file and is never deleted or regenerated at startup, so the token survives every restart until it is verified. A first run whose file is missing while no active admin exists (deleted by hand) generates a new token and hash at startup, and the pending admin and the earlier step results stay. `--maintenance setup-token` reads this state first: pending or recovery-pending, it rotates (keeping the marker and its scope); complete, it refuses with a one-line error (`setup is already complete`) and the usage exit code of the shared Exit Codes table (PART 8), changing nothing.
+- **Lifecycle (the persisted state).** Setup is PENDING while `{config_dir}/setup_token.txt` exists and no ACTIVE primary admin exists; the pending admin that the `account` step writes does not count, because it is not an account until `complete`. It is COMPLETE once the single `complete` transaction has activated the admin row, and the token file is deleted right after that commit. No other flag exists, except that the file's first line may be `recovery:{scope}:` followed by the hash: the RECOVERY-PENDING state, while an ACTIVE primary admin exists. The scope is `restore` (written by a restore to a new server, "Primary Admin Re-Setup on Restore"; the admin keeps its credentials and only re-authenticates) or `credentials` (written by `--maintenance setup` with the `credentials` scope; the admin sets a new password and receives a new `profile` token, "Credentials recovery"). The file holds ONE scope: selecting `credentials` while `restore` is pending replaces it, and the replacement file (written atomically like every write of it) gets a second line `replaces:restore`: that line is the durable record that completing the recovery also performs the restore verification and so records `admin.restore_verified`. No other line exists, a `credentials` marker without it records only `admin.credentials_recovered`, and `--maintenance setup-token` keeps both lines when it rotates the hash. A crash between the commit and the deletion leaves an active primary admin plus a stray file WITHOUT that prefix: startup deletes the stray file and treats setup as complete; a `recovery:` file is never a stray file and is never deleted or regenerated at startup, so the token survives every restart until it is verified. A first run whose file is missing while no active admin exists (deleted by hand) generates a new token and hash at startup, and the pending admin and the earlier step results stay. `--maintenance setup-token` reads this state first: pending or recovery-pending, it rotates (keeping the marker and its scope); complete, it refuses with a one-line error (`setup is already complete`) and the usage exit code of the shared Exit Codes table (PART 8), changing nothing.
 - File-based because database may not exist yet on first run
 
 **Key distinction:** Server serves web pages for setup (browser-based). CLI has a built-in interactive wizard (TUI/GUI). Agent has no wizard (uses connection string).
@@ -4509,7 +4509,7 @@ User preferences like theme, language, and UI settings can be stored client-side
 | Cookies | Theme, language, UI preferences, consent flags | Configurable expiry; server-readable, so pages render correctly without JS |
 | `localStorage` | Client-only state the server never needs (e.g. draft form text) | Until cleared |
 
-These work for anonymous visitors and don't require user accounts. Server-side user preferences (stored in `user_preferences` table) require PART 34. Its `notifications` JSON column is added by migration with `{}` as the default for existing rows; notification channel values are keyed by event and never replace other preference fields. Cross-device sync (export/import, stateless, no PART 34 required) is also available for the guest `theme`/`lang` cookies — see "Client-Side Preferences (cookies)" in PART 16 for the full cookie table, JS write snippet, and export/import route mechanics.
+These work for anonymous visitors and don't require user accounts. Server-side user preferences (stored in `user_preferences` table) require PART 34. Its `notifications` JSON column defaults to `{}`; notification channel values are keyed by event and never replace other preference fields. Cross-device sync (export/import, stateless, no PART 34 required) is also available for the guest `theme`/`lang` cookies — see "Client-Side Preferences (cookies)" in PART 16 for the full cookie table, JS write snippet, and export/import route mechanics.
 
 ## AI Implementation Process
 
@@ -8497,7 +8497,7 @@ CREATE TABLE IF NOT EXISTS srv_cluster_state (
 
 ### Full Database Schema Summary
 
-**Table names:** the SQLite single-instance names are the unprefixed names (`admins`, `users`, `audit_log`), split across two files: tables in the Server list live in `server.db`, tables in the User list live in `users.db`. In a remote PostgreSQL, MySQL/MariaDB or MSSQL database (Cluster Mode; MSSQL uses the `dbo` schema with the same prefixed names), and in a remote libSQL/Turso database (one remote database used by one instance: it has no cluster tables), the same tables share one database and carry a prefix that follows the file they would live in: `srv_` for the Server list, `usr_` for the User list (`admins` becomes `usr_admins`, `audit_log` becomes `srv_audit_log`). There is no other prefix (never `server_`), and each table has exactly these two names, one per mode. A table name is fixed for a given database and nothing renames a table on upgrade, so nodes of a rolling upgrade always agree on names; a later version that must replace a table adds the new one first, writes both while older nodes run, and drops the old one in a later release ("Cluster Schema Updates"). These names and the `server.db` and `users.db` split are the layout of every project; there is no adoption of a previous layout ("No Migrations"), so the fixed-name rule holds.
+**Table names:** the SQLite single-instance names are the unprefixed names (`admins`, `users`, `audit_log`), split across two files: tables in the Server list live in `server.db`, tables in the User list live in `users.db`. In a remote PostgreSQL, MySQL/MariaDB or MSSQL database (Cluster Mode; MSSQL uses the `dbo` schema with the same prefixed names), and in a remote libSQL/Turso database (one remote database used by one instance: it has no cluster tables), the same tables share one database and carry a prefix that follows the file they would live in: `srv_` for the Server list, `usr_` for the User list (`admins` becomes `usr_admins`, `audit_log` becomes `srv_audit_log`). There is no other prefix (never `server_`), and each table has exactly these two names, one per mode. A table name is fixed for a given database and nothing renames a table on upgrade, so nodes of a rolling upgrade always agree on names; a change that would replace a table moves the reset cutoff instead ("No Migrations"). These names and the `server.db` and `users.db` split are the layout of every project; there is no adoption of a previous layout ("No Migrations"), so the fixed-name rule holds.
 
 **Project-owned tables.** A table the project defines follows who owns its rows: user-owned content (rows that belong to a Regular User, such as profiles and links, each with a `user_id`) lives in `users.db` (the `usr_` prefix in a remote database), so a user's export, deletion and backup boundary is one file; project data that no user owns (catalogs, reference data, project-wide settings records) lives in `server.db` (`srv_`). A project-specific table’s owning entity, user-owned or project-wide scope, and any placement exception are declared in `SPEC.md`; `IDEA.md` describes only the product entity and ownership in words. If `SPEC.md` has no exception, PART 10 determines placement.
 
@@ -9523,8 +9523,9 @@ These values are constants in code, never settings. A key of this name in a conf
 
 **This specification carries no migrations.** There is no legacy key name, legacy column, legacy table or renamed-file upgrade, and none is added until the user declares that migrations start at a named specification version.
 
+- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
-- The **reset cutoff** is `202612301451`. It moves only when a change to this specification alters a setting or the database schema.
+- The **reset cutoff** is `202612310625`. It moves only when a change to this specification alters a setting or the database schema.
 - At first run the server records the version's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in `server.db`.
 - At start, an install whose recorded value is missing or older than the cutoff, and that has configuration files or a database, is **reset**: the configuration files and databases are recreated with defaults, as on a first run, and the operator sets the application up again. One WARN names the recorded and required versions.
 - An install at or after the cutoff is never reset.
@@ -12340,7 +12341,7 @@ A start as a regular user (step 9) runs steps 2 and 3 for its own paths on every
 
 **The server binary handles ALL initialization. No external scripts needed.**
 
-**Order rule for every ordered list of this specification (the startup steps, the schema step, shutdown, update and restore flows).** A step uses only what an earlier step has already produced: a directory, a file, a mode, a configuration value, a table, a column, a listener, a secret. Before a step is written or moved, list what it reads and which step produces it; when the producer comes later, the step moves after it. An order error is never retried, ignored or repaired by a second pass. Every ordered sequence has a test that runs it from (a) an empty installation and (b) an installation of the previous release (an older schema, missing files, wrong modes) and asserts a clean start, because an order bug shows only on the shape the author did not start from.
+**Order rule for every ordered list of this specification (the startup steps, the schema step, shutdown, update and restore flows).** A step uses only what an earlier step has already produced: a directory, a file, a mode, a configuration value, a table, a column, a listener, a secret. Before a step is written or moved, list what it reads and which step produces it; when the producer comes later, the step moves after it. An order error is never retried, ignored or repaired by a second pass. Every ordered sequence has a test that runs it from (a) an empty installation and (b) an installation of the previous release (missing files, wrong modes) and asserts a clean start, because an order bug shows only on the shape the author did not start from.
 
 ```
 PHASE 1: Parse and handle immediate-exit flags (NO startup)
@@ -14210,10 +14211,6 @@ CREATE INDEX IF NOT EXISTS idx_privacy_requests_claim ON privacy_requests(status
 -- The subject-to-account mapping: created with the subject's first request, deleted in the deletion transaction.
 -- Retained privacy rows carry only subject_ref; once this row is gone nothing links them to the account.
 -- Audit events keep actor.id (the User ID, never reused), which after deletion refers to no account.
--- Upgrade: an existing privacy_subjects table whose primary key is user_id is NEVER rebuilt. The server adds
--- subject_ref with ALTER TABLE ... ADD COLUMN, fills every row, then creates
--- CREATE UNIQUE INDEX IF NOT EXISTS idx_privacy_subjects_ref ON privacy_subjects(subject_ref);
--- that table keeps its old primary key ("Existing key types stay").
 -- The only lookups by user_id are request creation and the deletion transaction: creation reads the row for the account
 -- and inserts it when absent, in its own transaction, so every request of an account shares one subject_ref.
 -- All other access is by subject_ref
@@ -14271,6 +14268,10 @@ CREATE TABLE IF NOT EXISTS orgs (
     owner_id    INTEGER NOT NULL,
     created_at  INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
     updated_at  INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),
+    -- active, disabled, deleted
+    status      TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled', 'deleted')),
+    -- set by DELETE; the org is purged 30 days later
+    deleted_at  INTEGER,
     -- JSON for app-specific data
     metadata    TEXT
 );
@@ -14420,7 +14421,6 @@ CREATE TABLE IF NOT EXISTS totp_secrets (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     -- admin or user; (user_type, user_id) is unique: one TOTP credential per account
     user_type   TEXT NOT NULL,
-    -- INTEGER in a fresh database; text where an account key is stored as text ("Existing key types stay")
     user_id     INTEGER NOT NULL,
     -- The TOTP secret as an enc:v1: value under security.encryption_key; re-encrypted with every other enc:v1: value when that key rotates
     secret      TEXT NOT NULL,
@@ -14604,7 +14604,7 @@ CREATE TABLE IF NOT EXISTS passkeys (
     -- such as backup eligibility and backup state, attestation, clone warning); read back unchanged for every assertion. The columns
     -- above are lookup copies; when they disagree with this JSON, the JSON wins
     credential_json TEXT NOT NULL,
-    -- pending_ack until the recovery keys are acknowledged (it cannot authenticate), then active; unreadable only for a row an older release stored whose credential cannot be parsed (it cannot authenticate: the user revokes it and registers the passkey again)
+    -- pending_ack until the recovery keys are acknowledged (it cannot authenticate), then active; unreadable only when the stored credential cannot be parsed (it cannot authenticate: the user revokes it and registers the passkey again)
     state           TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('pending_ack', 'active', 'unreadable')),
     -- Set while pending_ack (15 minutes), NULL once active; an expired pending passkey is deleted by token_cleanup
     pending_expires_at INTEGER,
@@ -15459,7 +15459,7 @@ Validation is the same everywhere: an absolute origin of scheme, host and option
 **Scheme without a request.** `DOMAIN=mydom.tld` carries no scheme, and a link built outside a page request (an activation email, a background notification, the startup banner) has no `X-Forwarded-Proto` of its own to read. The scheme is then the first of:
 1. the scheme of `server.public_origin`, when set;
 2. `https` when the server itself serves HTTPS: `ssl.enabled`, HTTPS-only mode, or the HTTPS listener of a dual port. The app knows its own listeners, so no guessing is involved;
-3. the scheme a trusted proxy last reported (`X-Forwarded-Proto`, `X-Forwarded-Ssl` or `X-Url-Scheme` on a request from a trusted peer, PART 12 "Trusted Proxies"), stored in `learned_origins.scheme` with the learned proxy hosts (the row with the newest `observed_at` whose `scheme` is not NULL wins; NULL means no report, so an upgraded row is never taken for an HTTPS observation; a project that stored a reported scheme elsewhere before this table existed moves it once, at the first start after the upgrade, into the newest row; a project with no such older store migrates nothing, and the next trusted-proxy request records the scheme) and so kept across restarts, so a proxy that terminates TLS is detected once its host has reached `min_samples` (until then step 4 applies);
+3. the scheme a trusted proxy last reported (`X-Forwarded-Proto`, `X-Forwarded-Ssl` or `X-Url-Scheme` on a request from a trusted peer, PART 12 "Trusted Proxies"), stored in `learned_origins.scheme` with the learned proxy hosts (the row with the newest `observed_at` whose `scheme` is not NULL wins; NULL means no report and so kept across restarts, so a proxy that terminates TLS is detected once its host has reached `min_samples` (until then step 4 applies);
 4. otherwise `http`: the proxy is expected to redirect to HTTPS, and a link that arrives as `http` is upgraded by it. The admin panel shows one notice ("Links are built as http: set `server.public_origin` to your https origin if your proxy terminates TLS") until a trusted proxy has reported `https` or an origin is set.
 
 Where a request is available, the table of `{proto}` Resolution above applies and wins. A port is added only when it is not the default of the chosen scheme.
@@ -16856,7 +16856,7 @@ Table names and their stores are listed in **Full Database Schema Summary** (PAR
 **No migration files. No version tracking. All schema changes are idempotent and run on every startup.**
 
 ```go
-// EnsureSchema runs on startup: four phases, always in this order, each idempotent
+// EnsureSchema runs on startup: three phases, always in this order, each idempotent
 func EnsureSchema(db *sql.DB) error {
     // Phase 1: create the missing tables, a referenced table before the tables that reference it
     for _, stmt := range createTables {
@@ -16865,7 +16865,7 @@ func EnsureSchema(db *sql.DB) error {
         }
     }
 
-    // Phase 2: add the columns that a table created by an older release lacks
+    // Phase 2: add the columns introduced after the reset cutoff
     for _, stmt := range addColumns {
         if _, err := db.Exec(stmt); err != nil {
             // Ignore "column already exists" errors
@@ -16875,12 +16875,7 @@ func EnsureSchema(db *sql.DB) error {
         }
     }
 
-    // Phase 3: data migrations and constraint rebuilds (they read the columns of phase 2)
-    if err := migrateData(db); err != nil {
-        return fmt.Errorf("migrate data: %w", err)
-    }
-
-    // Phase 4: indexes, views and triggers (they name the columns of phase 2)
+    // Phase 3: indexes, views and triggers (they name the columns of phase 2)
     for _, stmt := range createIndexes {
         if _, err := db.Exec(stmt); err != nil {
             return fmt.Errorf("create index: %w", err)
@@ -16902,11 +16897,11 @@ var createTables = []string{
 
 // Phase 2 statements - each runs once and a repeat is ignored by isColumnExistsError
 var addColumns = []string{
-    // v1.1.0 - Add org_visibility column
+    // Example: a column introduced after the reset cutoff
     `ALTER TABLE users ADD COLUMN org_visibility INTEGER NOT NULL DEFAULT 1`,
 }
 
-// Phase 4 statements - each is idempotent through IF NOT EXISTS
+// Phase 3 statements - each is idempotent through IF NOT EXISTS
 var createIndexes = []string{
     // v1.2.0 - Add index for performance
     `CREATE INDEX IF NOT EXISTS idx_users_visibility ON users(visibility)`,
@@ -23641,7 +23636,7 @@ When not in cluster mode:
 | `restart_reason` | Settings that changed (only with `pending_restart`) |
 | `degraded_reasons` | Present only while `status` is `degraded` for a reason no component check carries: `server_token_invalid` (a malformed operator token), `secrets_unreadable` (an unparseable `secrets.yml`); JSON carries it as an array, plain text prints it as `degraded_reasons: a, b` after `status`, and the HTML page lists each reason under the status with its human label, under the heading `health.degraded_reasons_title`; the label is the string `health.degraded_reasons.{reason}` of the locale catalog (the map `health.degraded_reasons` holds only reasons, and every reason and the heading exist in every shipped locale) |
 | `maintenance` | Present only while `status` is `maintenance`, right after the restart fields: `reason`, `message`, `since` (RFC 3339 UTC) and `self_healing` (`enabled`, `exhausted`, `attempts`, and `last_attempt` / `next_attempt`, always present and `null` before the first attempt and once the attempts are exhausted); the shape of the maintenance example in PART 5 |
-| `version` | The version `--version` reports: SemVer for a release, `YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta` for a beta, the short commit id for a devel build (`devel` only for a local build outside git that has no release, beta or commit identity, "Health Output Invariants") |
+| `version` | The version `--version` reports: SemVer for a release, `YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta` for a beta, the short commit id for a devel build (a local build outside git with no `VERSION` or `release.txt` reports its UTC build time `%Y%m%d%H%M`; `devel` only for a binary built without the version flags, "Health Output Invariants") |
 | `mode` | production, development, debug |
 | `uptime` | Compact uptime `{d}d {h}h {m}m` (zero leading units dropped, `45s` under a minute); the frontend shows `format.Duration()` |
 | `timestamp` | RFC 3339, UTC, whole seconds (`2026-11-20T17:21:53Z`) |
@@ -23728,7 +23723,7 @@ CREATE TABLE IF NOT EXISTS health_request_buckets (
 |-----------|------|
 | **Key order** | JSON keys follow the struct order of this specification, written by a custom marshaller. Alphabetical or map order is a bug. A golden-order test covers JSON and both text formats |
 | **Always present** | `project`, `status`, `version`, `go_version`, `build`, `uptime`, `mode`, `timestamp`, `cluster`, `features`, `checks` and `stats` are in every response. In a single instance `cluster` is `{"enabled": false}` |
-| **`version`** | Exactly what `--version` prints as `{project_version}`: SemVer for a release, `YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta` for a beta, the short commit id for a devel build, `devel` only when the build has none of these (a local build outside git). A build with a commit identity never reports the word `devel` |
+| **`version`** | Exactly what `--version` prints as `{project_version}`: SemVer for a release, `YYYYMMDDHHMMSS-beta` or `MAJOR.MINOR.PATCH-beta` for a beta, the short commit id for a devel build, the UTC build time `%Y%m%d%H%M` for a local build outside git, `devel` only for a binary built without the version flags. A build with a commit identity never reports the word `devel` |
 | **`timestamp`, `build.date`** | RFC 3339, UTC, whole seconds, `Z` suffix (`2026-11-20T17:21:53Z`); never nanoseconds |
 | **`uptime` (JSON, API text)** | Compact `{d}d {h}h {m}m`: the leading zero units are dropped and seconds appear only under one minute. `45s`, `24m`, `2h 16m`, `1d 1h 4m`. Never `0h 10m 57s` |
 | **`uptime` (frontend)** | `format.Duration()`: `2 hours 16 minutes`, `1 day 1 hour` ("Frontend Human-Readable Rules") |
@@ -23818,7 +23813,7 @@ CREATE TABLE IF NOT EXISTS health_request_buckets (
 
 1. `VERSION` environment variable, only when explicitly set by the user; AI agents never set it
 2. `release.txt` in project root, when present and non-empty
-3. Otherwise the devel rule: `git rev-parse --short=7 HEAD`, or `devel` outside a git checkout
+3. Otherwise the devel rule: `git rev-parse --short=7 HEAD`, or outside a git checkout the UTC build time (`date -u +%Y%m%d%H%M`)
 
 ### --version Output
 
@@ -24105,7 +24100,7 @@ Before adding ANY route, verify:
 
 `GET /api/{api_version}/server/{admin_path}/users` accepts the filters `status` (the derived moderation status of "Lifecycle fields") and `role`, and every item carries exactly these fields: `id`, `username`, `email` (masked, `j***n@e***.com`), `status`, `role`, `two_factor_enabled`, `created_at` and `last_login_at` (a timestamp, never an address). No item carries a full email, a name, an avatar, a bio, a client IP, a session or a login history. `GET /api/{api_version}/server/{admin_path}/moderation/users/{id}` returns those same fields plus only the "User Detail" sections: the name, avatar and bio (read-only), the two-factor status, the session list (creation and last-use times only, never an address or user agent) and the login history and API usage (timestamps, outcome and counts, never an address); a field outside this list is never serialized for an admin, whatever the stored user row holds.
 
-`POST /api/{api_version}/server/{admin_path}/users` accepts `{ "username": "…", "email": "…", "role": "admin|moderator|user" }`; `role` defaults to `user`. These are the complete built-in regular-user role slugs, resolved to seeded `server_roles` records and stored through `user.role_id`; custom roles use the same role table and are assigned through the role-management flow. No regular-user role grants Server Admin access, which is controlled only by the separate `admins` table. Validate the canonical username/email rules and reject duplicates with `409`. Create an account in `pending_activation` with no password hash, then create a random one-use activation token whose SHA-256 hash, target user ID, creation/expiry times, and used state are stored in `user_activations`; it expires exactly 24 hours after creation (fixed, not configurable), and raw token exists only in the one response/email. Return `201` with `{ "id", "username", "email": "masked", "status": "pending_activation", "activation_url": "…"|null, "delivery": "sent|unavailable" }`; return the URL only when email is unavailable or delivery fails, and never log it. Build the URL only from `server.public_origin` when set ("Setting and changing `server.public_origin`"; otherwise use the first valid hostname in `DOMAIN` with the scheme of "Scheme without a request". `server.public_origin` must be an absolute origin with no path, query, fragment or userinfo; require HTTPS for clearnet origins. Never use the request `Host` as the activation-link origin, even when it passes normal page URL resolution. If neither configured origin is available, return `503 PUBLIC_ORIGIN_REQUIRED` before creating the account or token. A mismatched or invalid request `Host` is rejected under the standard host-validation rules and cannot influence generated links. Email is attempted only when SMTP is configured; it is never queued or retried. Completing activation atomically sets the password hash, changes `account_status` to `active`, sets `password_changed_at`, and consumes the token; it does not change the account email verification state because `activation_url` may be disclosed to an administrator when delivery is unavailable. Existing databases gain `account_status` through an additive startup migration with default `active`, preserving existing accounts. Login MUST reject `pending_activation` accounts and null-password local-login attempts with the same generic `401 INVALID_CREDENTIALS` response as invalid credentials; never issue a session or token. This direct flow does not permit the admin to choose a password.
+`POST /api/{api_version}/server/{admin_path}/users` accepts `{ "username": "…", "email": "…", "role": "admin|moderator|user" }`; `role` defaults to `user`. These are the complete built-in regular-user role slugs, resolved to seeded `server_roles` records and stored through `user.role_id`; custom roles use the same role table and are assigned through the role-management flow. No regular-user role grants Server Admin access, which is controlled only by the separate `admins` table. Validate the canonical username/email rules and reject duplicates with `409`. Create an account in `pending_activation` with no password hash, then create a random one-use activation token whose SHA-256 hash, target user ID, creation/expiry times, and used state are stored in `user_activations`; it expires exactly 24 hours after creation (fixed, not configurable), and raw token exists only in the one response/email. Return `201` with `{ "id", "username", "email": "masked", "status": "pending_activation", "activation_url": "…"|null, "delivery": "sent|unavailable" }`; return the URL only when email is unavailable or delivery fails, and never log it. Build the URL only from `server.public_origin` when set ("Setting and changing `server.public_origin`"; otherwise use the first valid hostname in `DOMAIN` with the scheme of "Scheme without a request". `server.public_origin` must be an absolute origin with no path, query, fragment or userinfo; require HTTPS for clearnet origins. Never use the request `Host` as the activation-link origin, even when it passes normal page URL resolution. If neither configured origin is available, return `503 PUBLIC_ORIGIN_REQUIRED` before creating the account or token. A mismatched or invalid request `Host` is rejected under the standard host-validation rules and cannot influence generated links. Email is attempted only when SMTP is configured; it is never queued or retried. Completing activation atomically sets the password hash, changes `account_status` to `active`, sets `password_changed_at`, and consumes the token; it does not change the account email verification state because `activation_url` may be disclosed to an administrator when delivery is unavailable. Login MUST reject `pending_activation` accounts and null-password local-login attempts with the same generic `401 INVALID_CREDENTIALS` response as invalid credentials; never issue a session or token. This direct flow does not permit the admin to choose a password.
 
 ### Org Routes - Slug Required
 
@@ -25957,7 +25952,7 @@ Before proceeding, confirm you understand:
 | Rule | Detail |
 |------|--------|
 | YAML shape | `ssl.letsencrypt.dns.provider` is the lego provider name (the lowercase identifier on the lego DNS provider list, e.g. `cloudflare`). `dns_credentials` is ONE flat map of that provider's lego environment variable names to string values, e.g. `CF_DNS_API_TOKEN: "..."`; no nesting. A plaintext value in the YAML is an INPUT form only: at the next start it is rewritten to `secrets.yml` as `enc:v1:` values and removed from the YAML file, so `secrets.yml` is the canonical location. The one exception is `DNSUPDATE_TSIG_FILE`, a file path and no credential: it stays in plain text in `server.yml` or the drop-in that sets it, is never written to `secrets.yml`, and the provider never sees it ("Key file formats"); the other rules of this table (encryption, masking, rotation) concern the other entries; the two files merge key by key into the one map |
-| Encryption at rest | The same `enc:v1:` representation protects `backup.encryption.password` (PART 22): a plaintext value, including one left by an earlier install, is migrated at the next start exactly as below, and an `enc:v1:` value that cannot be decrypted (the encryption key was lost) makes scheduled backups fail closed with `backup.password_unreadable` instead of writing an unencrypted archive. A plaintext value an operator writes is accepted at load and rewritten in place, in `secrets.yml` (where the server has already moved it, "Secrets File"), atomically and `0600` (PART 8 private paths), as `enc:v1:{base64 of nonce + AES-256-GCM ciphertext}` under `security.encryption_key`. A value that starts with `enc:v1:` is decrypted in memory only. A value is never logged, never returned by the API, and shown as `********` in every view and bundle |
+| Encryption at rest | The same `enc:v1:` representation protects `backup.encryption.password` (PART 22): a plaintext value is encrypted at the next start exactly as below, and an `enc:v1:` value that cannot be decrypted (the encryption key was lost) makes scheduled backups fail closed with `backup.password_unreadable` instead of writing an unencrypted archive. A plaintext value an operator writes is accepted at load and rewritten in place, in `secrets.yml` (where the server has already moved it, "Secrets File"), atomically and `0600` (PART 8 private paths), as `enc:v1:{base64 of nonce + AES-256-GCM ciphertext}` under `security.encryption_key`. A value that starts with `enc:v1:` is decrypted in memory only. A value is never logged, never returned by the API, and shown as `********` in every view and bundle |
 | Field discovery | The server hardcodes no field list for VALIDATION (lego decides what is missing); the table below only prefills the form. For one `dns.NewDNSChallengeProviderByName` call it sets the map as the provider's environment (under a mutex), then restores the environment. lego's error names a missing or invalid variable; the server reports the variable NAME only, never a value |
 | Passing to lego | Only through that constructor call: the resulting provider object is given to the ACME client as its DNS-01 solver. Credentials are never written to a file or kept in the process environment |
 | Validation | At startup and before every certificate request the provider is constructed (no DNS record is touched). A failure makes the request fail with the variable name and logs at ERROR; no other challenge type is tried silently. Real proof of the credentials is a successful issuance |
@@ -33542,7 +33537,7 @@ branding:
 
 **SVG branding is operator content, not user-controlled content.** The attachment rule for `image/svg+xml` (PART 11, "Active content") covers uploads and downloads of USER files; a branding SVG is written by the administrator, so it is served inline with `Content-Type: image/svg+xml`, `X-Content-Type-Options: nosniff` and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`, and pages reference it only through `<img>`, where script never runs. A branding SVG that contains `<script>`, `<foreignObject>`, an `on*` attribute or an external reference (`href` or `xlink:href` to anything but a fragment) is refused when it is written, in the configuration, the branding API and the web form alike.
 
-**Image size limit:** ONE limit, 256 KiB per image, for every source: a `data:` URI (decoded), a file in `{data_dir}/assets/`, a web-form upload (a larger upload is refused with the form error, nothing is written) and a remote fetch. The server's own scaled variants ("Image Scaling") are derived from that source and are not counted. **Location move:** older installs kept these files in `{config_dir}/assets/`; the server moves them to `{data_dir}/assets/` at start (a directory move, not a settings move) (each file copied, written `0600` in the new directory whatever its old mode (`{data_dir}/assets/` is a private path, PART 8 → "Directory Validation Rules"), its content verified, then the old directory removed; a name already present in the new directory is kept and the old copy left for the operator, with one warning), and the file names in the branding keys do not change. A value over the limit is ignored with one warning naming the key, and the embedded default is used ("Invalid → default"). SVG is rendered only through `<img>`, never inline. `assets/` is optional, `0700` with `0600` files (PART 8 → "Directory Validation Rules": private paths), watched like `server.d/`, and included in backups whenever it exists (PART 22 → "Backup Contents"). In Cluster Mode, `assets/` is mirrored through the database like the shared settings themselves (ConfigManager writes an added, changed or removed file to the `srv_config` table as `assets.{name}`, a removal is a tombstone row, and every other node writes the content to its own `assets/` atomically); concurrent updates use the database revision and reject stale writes, never cross-node wall-clock timestamps. **Row shape:** the `value` of an `assets.{name}` row is JSON text: content is `{ "content_type": "image/png", "sha256": "{hex of the bytes}", "data": "{standard base64 of the bytes}" }` (the 256 KiB image limit keeps a row small) and a tombstone is exactly `{ "deleted": true }`; a value with `deleted: true` and no `data` is a tombstone and every other shape is content. A reader decodes `data`, compares the `sha256` with the decoded bytes and rejects a mismatch, and leaving the cluster copies every content row to `{data_dir}/assets/{name}` and skips the tombstones.
+**Image size limit:** ONE limit, 256 KiB per image, for every source: a `data:` URI (decoded), a file in `{data_dir}/assets/`, a web-form upload (a larger upload is refused with the form error, nothing is written) and a remote fetch. The server's own scaled variants ("Image Scaling") are derived from that source and are not counted. A value over the limit is ignored with one warning naming the key, and the embedded default is used ("Invalid → default"). SVG is rendered only through `<img>`, never inline. `assets/` is optional, `0700` with `0600` files (PART 8 → "Directory Validation Rules": private paths), watched like `server.d/`, and included in backups whenever it exists (PART 22 → "Backup Contents"). In Cluster Mode, `assets/` is mirrored through the database like the shared settings themselves (ConfigManager writes an added, changed or removed file to the `srv_config` table as `assets.{name}`, a removal is a tombstone row, and every other node writes the content to its own `assets/` atomically); concurrent updates use the database revision and reject stale writes, never cross-node wall-clock timestamps. **Row shape:** the `value` of an `assets.{name}` row is JSON text: content is `{ "content_type": "image/png", "sha256": "{hex of the bytes}", "data": "{standard base64 of the bytes}" }` (the 256 KiB image limit keeps a row small) and a tombstone is exactly `{ "deleted": true }`; a value with `deleted: true` and no `data` is a tombstone and every other shape is content. A reader decodes `data`, compares the `sha256` with the decoded bytes and rejects a mismatch, and leaving the cluster copies every content row to `{data_dir}/assets/{name}` and skips the tombstones.
 
 ### Where Branding Is Used
 
@@ -40344,7 +40339,7 @@ Every row of this table is a BLOCKING error: the template is not loaded (the emb
 **No literal placeholders are ever sent.** Every variable a template lists gets a value when the message is rendered; one with no value at that moment renders as `n/a`, never as `{name}`. This applies to every channel, test sends included, and a test renders each template with no event variables and asserts that no `{` placeholder remains.
 
 **Warnings (non-blocking):**
-- Using a deprecated variable: `Deprecated variable: {old}. Use {new}.` This template deprecates none; a project that renames a variable keeps the old name working and lists each pair (old, replacement, version) in IDEA.md `## Business logic`, which is the set the validator warns about
+- Using a deprecated variable: `Deprecated variable: {old}. Use {new}.` Neither this template nor a project keeps a deprecated variable while migrations are off ("No Migrations")
 - Very long subject line (>78 chars)
 - Missing recommended sections (e.g., disclaimer for account emails)
 
@@ -40852,7 +40847,7 @@ Every project MUST include these scheduled tasks; a task marked "PART 34 only" e
 | `ssl_renewal` | Daily at 03:00 | Renew `{config_dir}/ssl/letsencrypt/{fqdn}/` certs when 30 days or fewer remain (the 30-day window is fixed; the run time is fixed) | No |
 | `geoip_update` | Weekly (Sunday, random 03:00-05:59) | Download/update ip-location-db GeoIP databases | Yes |
 | `blocklist_update` | Daily, random 03:00-05:59 | Download/update IP/domain blocklists | Yes |
-| `security_cleanup` | Daily at 03:30 | Delete expired rows of `login_failures`, `admin_notifications`, `user_notifications`, `user_api_daily_counts` and `user_activity` ("Full Database Schema Summary"); Delete closed security reports per `security.reports.retention` (default `365`), remove released/expired IP-block history older than 90 days, delete the retired PGP private key (`pgp.priv.old.asc.enc`) 30 days after rotation, delete pre-migration database snapshots older than 7 days, delete `audit_log` mirror rows older than the mirror-retention horizon ("Audit Logging" → Mirror retention), and delete `user_activity` login rows older than 90 days | No |
+| `security_cleanup` | Daily at 03:30 | Delete expired rows of `login_failures`, `admin_notifications`, `user_notifications`, `user_api_daily_counts` and `user_activity` ("Full Database Schema Summary"); Delete closed security reports per `security.reports.retention` (default `365`), remove released/expired IP-block history older than 90 days, delete the retired PGP private key (`pgp.priv.old.asc.enc`) 30 days after rotation, delete `audit_log` mirror rows older than the mirror-retention horizon ("Audit Logging" → Mirror retention), and delete `user_activity` login rows older than 90 days | No |
 | `keyserver_retry` | Every 15 minutes | Retry only persisted pending submissions whose `next_attempt` has passed (PGP publishing, PART 11); skip without a public key or pending publish state, and do nothing when no attempt is due | No |
 | `cve_update` | Daily, random 03:00-05:59 | Download/update CVE (NVD) and Trivy vulnerability databases — trivy has no separate scheduled task despite its own directory/config; this task owns it too | Yes |
 | `cookie_key_rotation` | Daily at 03:20 | Rotate `cookie_signing_key` once it is 90 days old ("Scheduled rotation of `cookie_signing_key`") | No |
@@ -43678,7 +43673,7 @@ POST /api/{api_version}/server/{admin_path}/backup/restore
 
 **Only proceed with restore if ALL verification checks pass.**
 
-**Version policy.** Schemas move forward only: a backup made by the same or an older version restores (its database is brought to the current schema by the normal startup schema step), and a backup from a newer version never does. When `app_version` is older than the running version, the warning (both versions, and that the schema will be updated) is part of the verification result and appears BEFORE the destructive confirmation: the CLI prints it above the typed-confirmation prompt, the WebUI shows it on the confirmation page, and the API returns it in `warnings` of `POST /api/{api_version}/server/{admin_path}/backup/test` (the same checks) and requires the restore request to repeat the archive's version as `acknowledge_version` whenever the verification found a warning: a missing or different value is `422 VALIDATION_FAILED` naming `acknowledge_version`, carries the warning in `warnings` and changes nothing; the CLI prompt and the WebUI confirmation page send the acknowledgement themselves; the difference alone never blocks. **Versions that cannot be compared.** Only two SemVer versions (`MAJOR.MINOR.PATCH`, an optional leading `v` or `V`; a `-beta` suffix sorts below its release) are compared. A running version that is not SemVer (a development build records a short commit ID, or `devel` outside Git), a manifest without `app_version` and a manifest `app_version` that is not SemVer are "not comparable": the restore is allowed, the verification result carries the warning that the versions cannot be compared naming both values (or `unknown`), and the same acknowledgement as for an older archive is required. A schema update that cannot proceed after the restore follows the startup rule for a failed migration step (the server starts in `maintenance`, one error names the table and statement, self-healing retries); the restore itself is not undone, and the operator may run `--maintenance restore` again with another backup.
+**Version policy.** Schemas move forward only: a backup made by the same or an older version restores (its database is brought to the current schema by the normal startup schema step), and a backup from a newer version never does. When `app_version` is older than the running version, the warning (both versions, and that the schema will be updated) is part of the verification result and appears BEFORE the destructive confirmation: the CLI prints it above the typed-confirmation prompt, the WebUI shows it on the confirmation page, and the API returns it in `warnings` of `POST /api/{api_version}/server/{admin_path}/backup/test` (the same checks) and requires the restore request to repeat the archive's version as `acknowledge_version` whenever the verification found a warning: a missing or different value is `422 VALIDATION_FAILED` naming `acknowledge_version`, carries the warning in `warnings` and changes nothing; the CLI prompt and the WebUI confirmation page send the acknowledgement themselves; the difference alone never blocks. **Versions that cannot be compared.** Only two SemVer versions (`MAJOR.MINOR.PATCH`, an optional leading `v` or `V`; a `-beta` suffix sorts below its release) are compared. A running version that is not SemVer (a development build records a short commit ID, or a `%Y%m%d%H%M` build time outside Git), a manifest without `app_version` and a manifest `app_version` that is not SemVer are "not comparable": the restore is allowed, the verification result carries the warning that the versions cannot be compared naming both values (or `unknown`), and the same acknowledgement as for an older archive is required. A schema update that cannot proceed after the restore follows the startup rule for a failed migration step (the server starts in `maintenance`, one error names the table and statement, self-healing retries); the restore itself is not undone, and the operator may run `--maintenance restore` again with another backup.
 
 ### Restore Behavior
 
@@ -45955,8 +45950,8 @@ func (ws *windowsService) Execute(args []string, r <-chan svc.ChangeRequest, s c
 
 - Single-line version for local Makefile builds (see PART 13); optional, empty or missing means the devel rule
 - Semantic versioning: `MAJOR.MINOR.PATCH` (e.g., `1.2.3`)
-- `make release` builds with the version the rule resolves (`VERSION` env override, then `release.txt`, then the devel commit id) and never tags or publishes; the stable and beta tags are pushed by the maintainer, and the releases and all publishing are CI/CD's job
-- Read only by the Makefile for local testing and debugging, when present and non-empty; empty or missing means the devel rule (short commit id); CI/CD never reads it; an explicitly set `VERSION` env var overrides it (user only, AI never sets it)
+- `make release` builds with the version the rule resolves (`VERSION` env override, then `release.txt`, then the devel rule) and never tags or publishes; the stable and beta tags are pushed by the maintainer, and the releases and all publishing are CI/CD's job
+- Read only by the Makefile for local testing and debugging, when present and non-empty; empty or missing means the devel rule (short commit id; build time outside git); CI/CD never reads it; an explicitly set `VERSION` env var overrides it (user only, AI never sets it)
 
 ### Official Site File: `site.txt` (Optional)
 
@@ -46061,7 +46056,7 @@ format_version_tag() {
 
 1. `VERSION` environment variable, only when explicitly set by the user; AI agents never set it
 2. `release.txt` in project root, when present and non-empty
-3. Otherwise the devel rule: `git rev-parse --short=7 HEAD`, or `devel` outside a git checkout
+3. Otherwise the devel rule: `git rev-parse --short=7 HEAD`, or outside a git checkout the UTC build time (`date -u +%Y%m%d%H%M`)
 
 ## Binary Naming
 
@@ -46142,8 +46137,10 @@ ifeq ($(INTERNAL_NAME),)
 INTERNAL_NAME := $(PROJECT_NAME)
 endif
 
-# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, "devel" outside git)
-VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || echo devel; fi)
+# Local builds only: VERSION env (user override, AI never sets it) > non-empty release.txt > devel rule (short commit id, build time %Y%m%d%H%M outside git)
+VERSION ?= $(shell v=; [ -r release.txt ] && v=$$(tr -d '[:space:]' < release.txt); if [ -n "$$v" ]; then echo "$$v"; else git rev-parse --short=7 HEAD 2>/dev/null || date -u +%Y%m%d%H%M; fi)
+# Evaluated once, so every target of one run builds the same version
+VERSION := $(VERSION)
 
 # BuildEpoch — Unix build timestamp (seconds, UTC); the single captured time
 # source. Lets the updater detect a newer devel build; BUILD_DATE below is
@@ -69176,7 +69173,7 @@ PATCH /api/{api_version}/users/settings/privacy
 | Activity | Login history, API usage |
 | Actions | Disable, enable, delete; each state change targets this user ID and disabling revokes active sessions |
 
-**Moderation actions (HTML and API pairs).** There is no `PATCH` on a moderated user: a Server Admin never edits a profile field, email, password or avatar. The role is not a profile field: it is an authorization setting, and the role action below is the one explicit exception to the read-only detail page. The only permitted changes are the state, role, 2FA-disable and password-reset-link actions below; the reset action sends a link and never sets or reveals a password. Every row requires the admin session plus CSRF (web) or the admin token (API), targets the user by `{id}` (the integer `user.id`; for an upgraded database whose keys are `TEXT`, the stored key value, which is never converted), and appends an audit event.
+**Moderation actions (HTML and API pairs).** There is no `PATCH` on a moderated user: a Server Admin never edits a profile field, email, password or avatar. The role is not a profile field: it is an authorization setting, and the role action below is the one explicit exception to the read-only detail page. The only permitted changes are the state, role, 2FA-disable and password-reset-link actions below; the reset action sends a link and never sets or reveals a password. Every row requires the admin session plus CSRF (web) or the admin token (API), targets the user by `{id}` (the integer `user.id`), and appends an audit event.
 
 **Lifecycle fields (one stored model, one derived status).** The stored fields are `user.account_status` (`active`, `pending_activation`, `deleted`), `user.enabled` (the disable switch), `user.verified` (the account email) and `user.purge_after`. The moderation `status` that the API and the admin pages show is DERIVED from them in this order, never stored: `deleted` when `account_status` is `deleted`; else `disabled` when `enabled` is `0`; else `pending_verification` when `account_status` is `pending_activation`, or when `verified` is `0` while `user.registration.require_email_verification` is in effect; else `active`. Only `active` may sign in. Disable sets `enabled = 0`, enable sets it to `1` (the derived status then follows the other fields), and the soft delete sets `account_status = deleted` and `purge_after` (30 days later), which the daily cleanup task reads to purge the account.
 
@@ -70015,7 +70012,7 @@ Moderation detail includes assigned role, the last 20 successful/failed login ti
 | `/api/{api_version}/server/{admin_path}/moderation/orgs/invites` | POST | Issue a creation code for the `invite` mode |
 | `/api/{api_version}/server/{admin_path}/moderation/orgs/invites/{invite_id}` | DELETE | Revoke a creation code |
 
-List accepts `cursor` (opaque, default first page), `limit` (default 50, maximum 100), `status` (`active`, `disabled`, `deleted`), and `q` (case-insensitive prefix match on slug/name). It returns `{ "items": [{"id","slug","name","visibility","status","created_at","member_count"}], "next_cursor": null|string }`; never return member emails or private profile fields. Detail returns the same organization fields plus `description`, `owner_id`, `updated_at`, and aggregate `member_count`, with no member listing. Organization rows persist `status` (`active` default), `disabled_at`, `disabled_by`, and `deleted_at`. Disable/enable accept no body, are idempotent, return `200` with `{ "slug", "status" }`, and disabling blocks new writes and member access without deleting data. DELETE requires `{ "confirm": true, "slug": "…", "reason": "…" }`, where `slug` must exactly match the path slug and `reason` is 10–500 characters; `confirm` is a boolean API acknowledgement, while the paired HTML form takes the typed slug in its `confirm` field; it returns `202` with `{ "slug", "status": "deleted", "purge_after": "<RFC3339 UTC>" }`, immediately blocks access, and schedules permanent removal of the org, memberships, tokens, invites, and org-owned data after 30 days. Organization audit records remain with a slug snapshot. `404` unknown slug, `409` already deleted, `400` invalid body, and `500` persistence failure use the shared error envelope. The status/timestamp columns are additive migrations and default existing organizations to `active`.
+List accepts `cursor` (opaque, default first page), `limit` (default 50, maximum 100), `status` (`active`, `disabled`, `deleted`), and `q` (case-insensitive prefix match on slug/name). It returns `{ "items": [{"id","slug","name","visibility","status","created_at","member_count"}], "next_cursor": null|string }`; never return member emails or private profile fields. Detail returns the same organization fields plus `description`, `owner_id`, `updated_at`, and aggregate `member_count`, with no member listing. Organization rows persist `status` (`active` default), `disabled_at`, `disabled_by`, and `deleted_at`. Disable/enable accept no body, are idempotent, return `200` with `{ "slug", "status" }`, and disabling blocks new writes and member access without deleting data. DELETE requires `{ "confirm": true, "slug": "…", "reason": "…" }`, where `slug` must exactly match the path slug and `reason` is 10–500 characters; `confirm` is a boolean API acknowledgement, while the paired HTML form takes the typed slug in its `confirm` field; it returns `202` with `{ "slug", "status": "deleted", "purge_after": "<RFC3339 UTC>" }`, immediately blocks access, and schedules permanent removal of the org, memberships, tokens, invites, and org-owned data after 30 days. Organization audit records remain with a slug snapshot. `404` unknown slug, `409` already deleted, `400` invalid body, and `500` persistence failure use the shared error envelope. A new organization is `active`.
 
 ### Admin - Profile (`/api/{api_version}/server/{admin_path}/{admin_username}/profile/`)
 
@@ -71201,7 +71198,7 @@ When using remote database, the same tables are created but with appropriate typ
 | UUID | UUID | CHAR(36) | UNIQUEIDENTIFIER |
 | JSON | JSONB | JSON | NVARCHAR(MAX) with a `CHECK (ISJSON(col) = 1)` |
 
-**Character limits.** A `VARCHAR(n)` of the schema listings that holds user-entered text and is not an indexed key (for example `security_reports.credit_name`, 100 characters) is a limit of n Unicode characters. PostgreSQL and MySQL/MariaDB (utf8mb4) count characters, so the column keeps `VARCHAR(n)`. MSSQL `VARCHAR(n)` counts bytes and `NVARCHAR(n)` counts UTF-16 code units (two for a character outside the Basic Multilingual Plane), so on MSSQL the column is `NVARCHAR(2n)` (at most `NVARCHAR(4000)`), which holds every value the character validator accepts without truncation. An MSSQL database that holds the narrower `VARCHAR(n)` of an earlier version is upgraded by the idempotent schema step with `ALTER COLUMN` to `NVARCHAR(2n)`, keeping the column's nullability and default; the step widens only and never rewrites or truncates a value. Indexed and key columns keep the `VARCHAR(255)` / `NVARCHAR(255)` mapping of the table above.
+**Character limits.** A `VARCHAR(n)` of the schema listings that holds user-entered text and is not an indexed key (for example `security_reports.credit_name`, 100 characters) is a limit of n Unicode characters. PostgreSQL and MySQL/MariaDB (utf8mb4) count characters, so the column keeps `VARCHAR(n)`. MSSQL `VARCHAR(n)` counts bytes and `NVARCHAR(n)` counts UTF-16 code units (two for a character outside the Basic Multilingual Plane), so on MSSQL the column is `NVARCHAR(2n)` (at most `NVARCHAR(4000)`), which holds every value the character validator accepts without truncation. Indexed and key columns keep the `VARCHAR(255)` / `NVARCHAR(255)` mapping of the table above.
 
 **Year 2038 regression coverage.** Numeric Unix-seconds values use signed 64-bit representations; SQL date/time columns use the driver-specific type in the table above. A schema may explicitly declare an RFC 3339 UTC text timestamp, written with a `Z` suffix and parsed by the shared timestamp parser; no timestamp column, variable, API value or wire field narrows epoch seconds to 32 bits. The far boundary is `253402207200` (`9999-12-30T22:00:00Z`), the largest instant every supported timestamp type holds (Rust's `jiff` ends there), not the last second of year 9999. The ordinary unit-test suite checks conversion, parsing and serialization at Unix seconds `2147483647` (`2038-01-19T03:14:07Z`), `2147483648` (one second later), `2208988800` (`2040-01-01T00:00:00Z`) and `253402207200` (`9999-12-30T22:00:00Z`), including round-trips through every schema-declared text timestamp. These tests run with the normal unit-test gate and do not require a database.
 
@@ -73950,7 +73947,7 @@ make docker
 - [ ] SQLite default for single-node
 - [ ] PostgreSQL/MySQL for cluster mode
 - [ ] CREATE TABLE IF NOT EXISTS pattern
-- [ ] Automatic migrations on startup
+- [ ] Idempotent schema step on startup; no migrations
 - [ ] No manual schema creation required
 - [ ] Cluster-aware task locking (when applicable)
 - [ ] Connection pooling configured
@@ -75120,15 +75117,13 @@ After each significant change:
 4. Run `make test` once, after all the moves and import updates are done
 5. Delete old structure only when new structure is fully working
 
-### Pattern 2: Configuration Migration
+### Pattern 2: Configuration Format
 
 **If project uses different config format:**
 
-1. Add config migration utility: `--migrate-config old.conf new.yml`
-2. Document migration in README/docs
-3. Run migration on first startup (auto-detect old format)
-4. DELETE old config after successful migration
-5. New installs use new format only
+1. Read only the format this specification defines; write no converter and no auto-detection of the old file
+2. DELETE the old format's code
+3. An existing install is reset ("No Migrations")
 
 ### Pattern 3: API Migration
 
@@ -75137,23 +75132,16 @@ After each significant change:
 1. Implement new spec-compliant API at `/api/{api_version}/`
 2. **DELETE old endpoints** - no deprecation periods, no shims
 3. Document breaking changes clearly in release notes
-4. Provide one-time migration script if data format changed
-5. Clients must update - this is expected for major versions
+4. Clients must update - this is expected for major versions
 
-### Pattern 4: Database Schema Migration
+### Pattern 4: Database Schema
 
 **If project has existing database:**
 
-1. **NEVER break existing data**
-2. All schema changes are idempotent and applied on startup using `CREATE TABLE IF NOT EXISTS` for new tables, plus a guarded `ALTER TABLE ADD COLUMN` for new columns — the guard catches and ignores the "duplicate column" error on re-run (PostgreSQL 9.6+ can use `ADD COLUMN IF NOT EXISTS` directly; see PART 10 § Schema Updates)
-3. No `migration/` directory, no migration tool, no SQL migration files, no version tracking — the schema bootstrap runs every startup and is a no-op when already current
-4. Test schema bootstrap on backup data first
-5. Forward-only — schema changes must remain backward-compatible with the previous binary release (additive columns, never destructive). A transactional rebuild is permitted only to widen an existing constraint (widening an integer column that references an account key stored as text, "Existing key types stay", counts, and dropping a `NOT NULL` counts as widening, as for `invites.username` and `invites.expires_at` when an older table declared them `NOT NULL`), to normalize a foreign-key delete action to canonical `NO ACTION`, or to tighten the column the same migration has just added and backfilled (`users.role_id`: added nullable, backfilled after the roles are seeded, then constrained `NOT NULL REFERENCES server_roles(id)`; SQLite does it by this rebuild, PostgreSQL, MySQL/MariaDB and MSSQL by `ALTER`, so an upgraded schema never keeps a nullable `role_id`): take the pre-migration snapshot (below), create a replacement table with the canonical schema, copy every row and preserve indexes/triggers, validate row counts and all foreign keys, then swap tables in one transaction. A failure rolls back the swap and starts in degraded maintenance state; never discard rows or require an operator command.
-
-6. Document breaking schema changes
-
-
-**The pre-migration snapshot (the backup a table rebuild takes first).** It is NOT a full archive of PART 22 and does not use its naming, encryption or retention: it is a standalone, consistent copy of the one SQLite database file that holds the table to rebuild (`VACUUM INTO`, taken inside the migration step, before the rebuild begins), written to `{backup_dir}/premigration/{file}.{UTC timestamp}.db` with mode `0600` in a `0700` directory, never encrypted and never leaving the host (a transient safety copy, not a backup of record; a compliance retention rule applies to the PART 22 archives, not to it). It is verified before the rebuild: `PRAGMA integrity_check` returns `ok` on the copy and its row count of the table to rebuild equals the source's. If creating or verifying it fails, the rebuild does NOT run: one ERROR names the table and the cause, the schema step stops and the server starts in degraded maintenance state, exactly as for a failed swap. A successful migration keeps the snapshot for 7 days; the daily `security_cleanup` task deletes older ones. A remote database has no such file. libSQL/Turso (a remote database with the SQLite dialect) runs the SAME rebuild with the same checks, and its snapshot is a copy of the table inside the same database, named `{table}_premigration_{UTC timestamp}` with the timestamp as `YYYYMMDDTHHMMSSZ` (for example `users_premigration_20261220T031500Z`), created by `CREATE TABLE ... AS SELECT` in the step before the rebuild and verified by row count; a failure stops the rebuild exactly as above. The name is the only creation time there is, so every rebuild makes its own copy and a repeated rebuild never replaces or reuses an earlier one; the daily `security_cleanup` task lists the tables whose name matches `*_premigration_{16 characters}`, reads the age from that suffix and drops those older than 7 days, and never touches a table whose name does not match. PostgreSQL, MySQL/MariaDB and MSSQL migrate by `ALTER`, need no snapshot, and the operator's own database backup is the safety copy.
+1. Write every table in its final form in `CREATE TABLE IF NOT EXISTS` (PART 10, "Schema Updates")
+2. Delete the `migration/` directory, migration tools, SQL migration files, version tracking and data conversions
+3. An existing install is not converted: its databases are recreated ("No Migrations")
+4. Test the schema step on an empty database, twice, so the second run changes nothing
 
 ---
 
@@ -75162,11 +75150,11 @@ After each significant change:
 | Rule | Description |
 |------|-------------|
 | **NEVER break production** | Integration should be incremental and safe |
-| **NEVER lose data** | Migrations must preserve all existing data |
+| **No data carry-over** | An existing install is reset, never converted ("No Migrations") |
 | **Feature removal** | Follow the current AI.md, SPEC.md and IDEA.md contract, including any explicitly required removal; never remove behavior the current project specification still requires |
 | **ALWAYS test** | Every change must be tested before proceeding |
 | **ALWAYS backup** | Before major structural changes |
-| **ALWAYS document** | Breaking changes, migrations, deletions |
+| **ALWAYS document** | Breaking changes, resets, deletions |
 | **Resolve uncertainty** | Read the owning AI.md and IDEA.md rules, apply the authority hierarchy and research external facts; ask only when a project-specific behavior choice remains undefined |
 
 ---
@@ -75177,10 +75165,8 @@ Review these conditions against AI.md, SPEC.md, IDEA.md, project data and curren
 
 - Existing data that might be lost
 - Breaking API changes affecting external users
-- Configuration changes requiring manual migration
 - File structure changes affecting deployed systems
 - Security changes that might break authentication
-- Database schema changes without clear migration path
 - Removal of features currently in use
 
 ---
@@ -75194,7 +75180,6 @@ Before starting integration:
 - [ ] TODO.AI.md exists only when required by this template's TODO rules and contains only unfinished work with accurate priorities
 - [ ] Does TODO.AI.md list only unfinished work and reflect the current implementation state?
 - [ ] Have you identified all risks and breaking changes?
-- [ ] Have you planned for data migration (if needed)?
 - [ ] Have you planned for incremental rollout?
 - [ ] Do you have a rollback plan for each major change?
 
@@ -75225,10 +75210,10 @@ Before starting integration:
 - [ ] Update all imports
 
 ### Configuration
-- [ ] Migrate config.json to server.yml format
+- [ ] Replace config.json handling with server.yml
 - [ ] Add environment variable support
 - [ ] Add CLI flag overrides
-- [ ] Create migration utility
+- [ ] Delete existing migration code
 
 ### API
 - [ ] Add Swagger/OpenAPI support (NEW)

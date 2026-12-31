@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310758
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310806
 
 **Name**: {project_name}
 
@@ -70623,7 +70623,7 @@ The rules are those of the application's primary node: the next healthy one in o
 
 - The primary database is **down** after 3 failed health probes in a row. In Cluster Mode the primary node acts only when the other nodes it can reach through Valkey/Redis find it unreachable too. While the primary database is down, the current primary node keeps its role; when that node is gone as well, the reachable node with the lowest ID takes it.
 - The node promotes the healthy member with `sync` on that has applied the highest `seq`; a tie goes to member order. Until then the local mirror serves ("Local SQLite Mirror"), and its journal is replayed to the new primary.
-- The promotion is recorded as `{member, epoch}` in the `server_state` table of the new primary and of every reachable member. A node that starts or reconnects follows the record with the highest `epoch`; the record wins over the configured order until the operator changes `db.url`, `db.driver` or `db.cluster`.
+- The promotion is recorded in the `server_state` table of the new primary and of every reachable member, under the key `db.promotion` with the value `{"member":"{member}","epoch":{n}}`. `{member}` is the key path after `db.cluster.` (`1.postgres`, `mariadb`), or `primary` for the database of `db.url`; `srv_replica_acks.member` uses the same names. A node that starts or reconnects follows the record with the highest `epoch`; the record wins over the configured order until the operator changes `db.url`, `db.driver` or `db.cluster`.
 - A returning old primary becomes a secondary. Its writes that never reached the new primary are not merged: each is recorded as `db.sync_conflict` (table and row key, never a secret value), and the member is then rebuilt from a snapshot.
 - Copying is asynchronous, so the last writes before a failure can be missing on the promoted member.
 - A libSQL member has no advisory lock: a multi-node application cluster copies to it but never promotes it.

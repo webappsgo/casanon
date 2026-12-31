@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310651
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310703
 
 **Name**: {project_name}
 
@@ -9533,9 +9533,10 @@ These values are constants in code, never settings. A key of this name in a conf
 - **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310651`. It moves only when a change to this specification alters a setting or the database schema.
-- At first run the server records the version's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
+- At first run the server records the version's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). That row is the record: it is read before the schema step (a missing table or row means nothing is recorded), and `server.yml` carries the value only while there is no database yet, so a `server.yml` a reset cannot rewrite never causes a second reset.
 - At start, an install whose recorded value is missing or older than the cutoff, and that has configuration files or a database, is **reset**: the configuration files and databases are recreated with defaults, as on a first run, and the operator sets the application up again. One WARN names the recorded and required versions.
 - An install at or after the cutoff is never reset.
+- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md`, `SPEC.md` and `IDEA.md` are inputs and are never regenerated, and `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
 - A reset never writes through or removes a symbolic link: a symlinked configuration file and its target stay as they are, its known keys still apply and its unknown keys are ignored.
 - Changing the database type and moving an existing code base onto this specification are features, not migrations, and keep their own procedures. The database-type switch (SQLite to remote, remote to SQLite, the export when a node leaves) copies rows between databases that both have the current schema; it never converts an older schema, and a reset below the cutoff happens before it. So is moving a hand-written credential (a URL token included) into `secrets.yml`.
 
@@ -17020,6 +17021,7 @@ if err != nil && !isColumnExistsError(err) {
 
 - Auto-enabled by the primary database: a remote database that several nodes use ("Topology selection")
 - Requires: a remote PostgreSQL, MySQL/MariaDB or MSSQL database + Valkey/Redis (libSQL is never a cluster database: it has no advisory lock for the initialization and election locks, so a libSQL server is always a Single Instance)
+- "Cluster" means the application nodes: the database does not have to be clustered, and ONE ordinary remote database server is enough
 - All nodes share same database and cache
 - Config changes propagate automatically
 
@@ -24125,6 +24127,8 @@ Before adding ANY route, verify:
 ### Org Routes - Slug Required
 
 **Users can own multiple orgs. Slug identifies which org.** Every route in this table exists only when PART 35 (Organizations) is activated in SPEC.md; a project that does not activate it registers none of them ("PART 35 Organizations enabled" in the Orgs API table).
+
+These organization routes exist only when the project implements PART 35.
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
@@ -37576,8 +37580,8 @@ The page shows the translated message of that code with the same status, and an 
 │  Mode                                                                   │
 │  [Production ▼]   ⓘ Production enforces strict host validation         │
 │                                                                         │
-│  FQDN                                                                   │
-│  [api.example.com]  ⓘ Fully qualified domain name (auto-detected)      │
+│  Public origin                                                          │
+│  [https://api.example.com]  ⓘ For e-mailed links; empty: DOMAIN        │
 │                                                                         │
 │  ─────────────────────────────────────────────────────────────────────  │
 │                                                                         │

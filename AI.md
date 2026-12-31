@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310712
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310719
 
 **Name**: {project_name}
 
@@ -1851,7 +1851,7 @@ On EVERY new conversation or after "context compacted" message:
 - Full spec: `AI.md` (a long file: search it by heading, never read it whole) ← **SOURCE OF TRUTH**
 
 ## Progress
-No progress or date-specific state lives in this file or in AI.md: the loader stays project-neutral. Current task, status and the PARTs in play are tracked in `TODO.AI.md` or `PLAN.AI.md`.
+No progress or date-specific state lives in this file or in AI.md: the loader stays project-neutral. The one exception is the reset cutoff the loader was generated for ("No Migrations"). Current task, status and the PARTs in play are tracked in `TODO.AI.md` or `PLAN.AI.md`.
 ```
 
 **Rules:**
@@ -8560,7 +8560,7 @@ CREATE TABLE IF NOT EXISTS srv_cluster_state (
 
 | Store | Tables (SQLite name; the remote name adds the store's prefix) |
 |-------|--------|
-| Server list (`srv_`) | `delivery_views`, `security_allowlist`, `app_secrets`, `app_secret_revocations`, `learned_origins`, `update_check_state`, `security_reports`, `security_thanks`, `security_pgp_key_metadata`, `compliance_breaches`, `compliance_breach_events`, `compliance_reports`, `captcha_challenges`, `agents`, `agent_metrics`, `agent_instructions`; the cluster tables `nodes`, `cluster_join_tokens`, `cluster_state`, `outbox` and `replica_acks` exist only in a shared remote PostgreSQL, MySQL/MariaDB or MSSQL database and have only the remote names `srv_nodes`, `srv_cluster_join_tokens`, `srv_cluster_state`, `srv_outbox` and `srv_replica_acks` (PART 34); a libSQL/Turso database never holds them (it is a Single Instance database, never a cluster database), and the features that need them (node join, node list, config sync, the primary election) do not exist there |
+| Server list (`srv_`) | `server_state`, `delivery_views`, `security_allowlist`, `app_secrets`, `app_secret_revocations`, `learned_origins`, `update_check_state`, `security_reports`, `security_thanks`, `security_pgp_key_metadata`, `compliance_breaches`, `compliance_breach_events`, `compliance_reports`, `captcha_challenges`, `agents`, `agent_metrics`, `agent_instructions`; the cluster tables `nodes`, `cluster_join_tokens`, `cluster_state`, `outbox` and `replica_acks` exist only in a shared remote PostgreSQL, MySQL/MariaDB or MSSQL database and have only the remote names `srv_nodes`, `srv_cluster_join_tokens`, `srv_cluster_state`, `srv_outbox` and `srv_replica_acks` (PART 34); a libSQL/Turso database never holds them (it is a Single Instance database, never a cluster database), and the features that need them (node join, node list, config sync, the primary election) do not exist there |
 | User list (`usr_`) | `invites` (PART 17 "Invites Table": the Regular User and Server Admin invitations, in `users.db` so that accepting one and creating the account are one transaction), `admin_preferences`, `user_preferences`, `user_consents`, `privacy_requests`, `privacy_subjects` and `privacy_cleanup_outbox` (these four only when the project implements PART 34), `user_activations`, `user_activity` (only when the project has user accounts: the login events of regular accounts), and, only when the project implements PART 35, `orgs`, `org_members` and `org_preferences` |
 
 ## Boolean Handling
@@ -9534,11 +9534,15 @@ These values are constants in code, never settings. A key of this name in a conf
 - **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
-- At first run the server records the version's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database). That row is the record: it is read before the schema step (a missing table or row means nothing is recorded), and `server.yml` carries the value only while there is no database yet, so a `server.yml` a reset cannot rewrite never causes a second reset.
-- At start, an install whose recorded value is missing or older than the cutoff, and that has configuration files or a database, is **reset**: the configuration files and databases are recreated with defaults, as on a first run, and the operator sets the application up again. One WARN names the recorded and required versions.
+- At first run the server records the title line's `%Y%m%d%H%M` as `server.template_version` in `server.yml` and in the `server_state` table of `server.db` (`srv_server_state` in a remote database).
+- **Reset is step 0 of startup, then startup runs as normal.** `app_reset` is true when the install has configuration files or a database and its record is missing or older than the cutoff (with a remote database the record there decides, else the one in `server.db` or `server.yml`). When it is true, one WARN names the recorded and required versions, and:
+  1. With a remote database, every table of the application is dropped, on the primary and on every `db.cluster` member; the database itself, and tables that are not the application's, stay. Its cache keys are removed.
+  2. The contents of the config, data, database and cache directories are deleted. The backup and log directories are kept, also where they sit inside one of those. A symbolic link is removed and never followed.
+- Nothing after step 0 knows that a reset happened: an empty install is an ordinary first run, and the operator sets the application up again.
+- When a remote database is configured and cannot be reached, step 0 deletes nothing and the next start tries again.
+- In Cluster Mode step 0 holds the initialization lock, so the database is dropped once; a node that finds the database already current resets only its own directories and joins again.
 - An install at or after the cutoff is never reset.
-- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md`, `SPEC.md` and `IDEA.md` are inputs and are never regenerated, and `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
-- A reset never writes through or removes a symbolic link: a symlinked configuration file and its target stay as they are, its known keys still apply and its unknown keys are ignored.
+- **A newer reset cutoff also regenerates the project's Markdown.** The AI reads and does everything in PARTS 0–4 again: every Markdown file this specification has the project generate (loaders, `.claude/rules/`, README, license notices) is regenerated from the current `AI.md`, and generated rules and files it no longer defines are removed; a hand-written document is brought up to date, not deleted. `AI.md` is never changed by this. `IDEA.md` is not regenerated but is updated wherever it relies on a rule, key, name or feature of an older `AI.md`, without changing the product it describes. `SPEC.md` is checked against the current `AI.md`: an entry that is now covered or contradicted is removed or corrected. `TODO.AI.md` keeps only items that still apply. The regenerated `CLAUDE.md` records the cutoff, so this happens once per cutoff.
 - Changing the database type and moving an existing code base onto this specification are features, not migrations, and keep their own procedures. The database-type switch (SQLite to remote, remote to SQLite, the export when a node leaves) copies rows between databases that both have the current schema; it never converts an older schema, and a reset below the cutoff happens before it. So is moving a hand-written credential (a URL token included) into `secrets.yml`.
 
 **Scheduler tasks.** A built-in task an operator may turn off has the keys `scheduler.{id}.enabled` and, where listed, `scheduler.{id}.schedule`; every other built-in task has no key. A project task `scheduler.{id}` declared in IDEA.md has `enabled` and `schedule`. A task's deadline is the smaller of 1 hour and half the gap between runs ("Task deadline"); the lock lease is twice that with a 10-minute minimum ("Task Locking"). Backup retention lives only in `backup.retention`. A task's description is built-in metadata, never a key.
@@ -12407,6 +12411,9 @@ PHASE 4: Handle update commands (NO startup)
 
 PHASE 5: Server startup (actual server start)
 ─────────────────────────────────────────────
+0. Reset check, before anything creates or changes state: it resolves the run context and paths as step 6 does,
+   reads the configuration only to find the record and the database, and when `app_reset` is true drops the
+   application's remote tables and empties its directories ("No Migrations"); startup then continues as normal
 6. Determine run context:
    ├─ Root vs user (UID == 0?)
    ├─ Container vs local (/.dockerenv exists? container env var?)
@@ -13526,6 +13533,7 @@ SQLite is the single-instance default and uses two database files (the remote en
 | `server.db` | `app_secrets` | Generated secrets and their rotation rows (see "`app_secrets` schema") |
 | `server.db` | `scheduler_tasks` | Background task definitions |
 | `server.db` | `scheduler_history` | Task run history |
+| `server.db` | `server_state` | Values the server records about itself |
 | `server.db` | `backups` | Backup metadata and history |
 | `users.db` | `admins` | Server admin accounts (WebUI access) |
 | `users.db` | `users` | Regular app users (if project has users) |
@@ -16832,7 +16840,7 @@ Table names and their stores are listed in **Full Database Schema Summary** (PAR
 
 ### Schema Updates (Idempotent Approach)
 
-**No migration files. No version tracking. All schema changes are idempotent and run on every startup.**
+**No migration files. No schema version tracking. All schema changes are idempotent and run on every startup.**
 
 ```go
 // EnsureSchema runs on startup: three phases, always in this order, each idempotent
@@ -24076,7 +24084,7 @@ Before adding ANY route, verify:
 | `/api/{api_version}/server/{admin_path}/moderation/users/{id}` | GET | View a specific user (admin; only when PART 34 is activated) |
 | `/api/{api_version}/server/{admin_path}/moderation/users/{id}` | DELETE | Delete a user (admin; only when PART 34 is activated): body `{ "confirm": true, "username": "…", "reason": "…" }` ("Moderation actions") |
 
-`GET /api/{api_version}/server/{admin_path}/users` accepts the filters `status` (the derived moderation status of "Lifecycle fields") and `role`, and every item carries exactly these fields: `id`, `username`, `email` (masked, `j***n@e***.com`), `status`, `role`, `two_factor_enabled`, `created_at` and `last_login_at` (a timestamp, never an address). No item carries a full email, a name, an avatar, a bio, a client IP, a session or a login history. `GET /api/{api_version}/server/{admin_path}/moderation/users/{id}` returns those same fields plus only the "User Detail" sections: the name, avatar and bio (read-only), the two-factor status, the session list (creation and last-use times only, never an address or user agent) and the login history and API usage (timestamps, outcome and counts, never an address); a field outside this list is never serialized for an admin, whatever the stored user row holds.
+`GET /api/{api_version}/server/{admin_path}/users` accepts the filters `status` (the derived moderation status of "Lifecycle fields") and `role`, and every item carries exactly these fields: `id`, `username`, `email` (masked, `j***n@e***.com`), `status`, `role`, `two_factor_enabled`, `created_at` and `last_login_at` (a timestamp, never an address). No item carries a full email, a name, an avatar, a bio, a client IP, a session or a login history. `GET /api/{api_version}/server/{admin_path}/moderation/users/{id}` returns those same fields plus only the "User Detail" sections: the name, avatar and bio (read-only), the two-factor status, the session list (creation and last-use times only, never an address or user agent) and the login history and API usage (timestamps, outcome and counts, never an address); a field outside this list is never serialized for an admin, whatever the stored user row holds. In JSON, `login_history` is an array, newest first, of `{ "at": <RFC 3339>, "result": <the stored result> }` (`[]` when there is none), and `api_usage` is the last 30 UTC days, oldest first, of `{ "day": "YYYY-MM-DD", "requests": <integer> }`, a day without requests being `0`.
 
 `POST /api/{api_version}/server/{admin_path}/users` accepts `{ "username": "…", "email": "…", "role": "admin|moderator|user" }`; `role` defaults to `user`. These are the complete built-in regular-user role slugs, resolved to seeded `server_roles` records and stored through `user.role_id`; custom roles use the same role table and are assigned through the role-management flow. No regular-user role grants Server Admin access, which is controlled only by the separate `admins` table. Validate the canonical username/email rules and reject duplicates with `409`. Create an account in `pending_activation` with no password hash, then create a random one-use activation token whose SHA-256 hash, target user ID, creation/expiry times, and used state are stored in `user_activations`; it expires exactly 24 hours after creation (fixed, not configurable), and raw token exists only in the one response/email. Return `201` with `{ "id", "username", "email": "masked", "status": "pending_activation", "activation_url": "…"|null, "delivery": "sent|unavailable" }`; return the URL only when email is unavailable or delivery fails, and never log it. Build the URL only from `server.public_origin` when set ("Setting and changing `server.public_origin`"; otherwise use the first valid hostname in `DOMAIN` with the scheme of "Scheme without a request". `server.public_origin` must be an absolute origin with no path, query, fragment or userinfo; require HTTPS for clearnet origins. Never use the request `Host` as the activation-link origin, even when it passes normal page URL resolution. If neither configured origin is available, return `503 PUBLIC_ORIGIN_REQUIRED` before creating the account or token. A mismatched or invalid request `Host` is rejected under the standard host-validation rules and cannot influence generated links. Email is attempted only when SMTP is configured; it is never queued or retried. Completing activation atomically sets the password hash, changes `account_status` to `active`, sets `password_changed_at`, and consumes the token; it does not change the account email verification state because `activation_url` may be disclosed to an administrator when delivery is unavailable. Login MUST reject `pending_activation` accounts and null-password local-login attempts with the same generic `401 INVALID_CREDENTIALS` response as invalid credentials; never issue a session or token. This direct flow does not permit the admin to choose a password.
 

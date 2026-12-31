@@ -64,3 +64,8 @@ budget, not a paid plan, monetization quota, or per-user feature limit.
 - Admin and setup access are publicly reachable according to AI.md's server
   listener behavior, while authentication and setup-token requirements remain
   unchanged.
+
+## App reset
+
+app_reset: true
+set_by: specification

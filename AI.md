@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310920
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612310943
 
 **Name**: {project_name}
 
@@ -1551,7 +1551,7 @@ For complete details, see AI.md PART 0, 1, 37
 
 **Example Rules File Content (frontend-rules.md):**
 
-```markdown
+````markdown
 # Frontend Rules (PART 16, 17)
 
 ⚠️ **These rules are NON-NEGOTIABLE. Violations are bugs.** ⚠️
@@ -1630,7 +1630,7 @@ Apply to: IPv6, API tokens, hashes, UUIDs, Base64 — values with no adjacent co
 
 ---
 For complete details, see AI.md PART 16, 17
-```
+````
 
 **Claude Code Project Memory (.claude/memory/):**
 
@@ -3368,7 +3368,7 @@ Getting code correct on the first try is much harder than iterating with feedbac
 | Frontend / UI change | Run the built binary in a container, open the page in a browser, exercise the feature; if a design was provided, visually compare and iterate |
 | Performance change | Measure before AND after — don't assume parallelism, caching, or "lighter" code is faster |
 | Bug fix | Reproduce the bug FIRST so you have a failing signal, then verify the fix makes the signal disappear; add a regression test where feasible |
-| Schema / migration | Run forward and rollback against a real DB copy; check row counts and constraints; verify the app boots cleanly against the new schema |
+| Schema | Run the schema step on an empty real database and again on the result; check row counts and constraints; verify the app boots cleanly against the new schema |
 | Configuration / settings | Start the binary with the new config; verify defaults; verify validation rejects bad input with a useful error |
 | Docker / container build | Build the image; run the container; smoke-test at least one endpoint or command to confirm the image actually starts and serves |
 | CI/CD workflow | Run the workflow on a branch (or via `act`/equivalent dry-run); verify each job's exit status, not just YAML validity |
@@ -5580,7 +5580,7 @@ if cfg.Server.Healthz.Root.Enabled {
 
 **Use the appropriate badges and URLs for your platform (see above).**
 
-```markdown
+````markdown
 # {project_name}
 
 {PLATFORM_BUILD_BADGE}
@@ -5735,7 +5735,7 @@ make test
 
 ### Project Structure
 
-```
+````
 src/           # Source code
 tests/         # Test files
 $PROJECT_TMP_DIR/go/bin/  # Local build output (outside checkout)
@@ -7198,7 +7198,7 @@ require modernc.org/sqlite {version}
 
 **Self-hosted sqld.** sqld answers queries over plain HTTP by default, so a self-hosted target uses one of two forms. (1) `https://`: sqld behind a TLS-terminating reverse proxy (or with its own TLS); the certificate is verified against the system trust store, which is where a private CA goes ("Private CA" below; `db.tls.ca` does not apply to libSQL). (2) `http://`: a deliberately restricted local mode, accepted only when the host is loopback (`127.0.0.0/8`, `::1`) or a private address, where a host name counts only when EVERY address it resolves to is in those ranges (RFC 1918 and IPv6 unique-local `fc00::/7`); any other `http://` host is rejected at configuration validation with a clear error, so a credential never crosses a public network unencrypted. `libsql://` always means TLS.
 
-**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or an older `server.yml`) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the pure-Go driver has no per-connection trust setting, so the database key `db.tls.ca` ("Connection Strings" → TLS; `db.cache.tls.ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `db.tls.cert` and `db.tls.key`: a self-hosted sqld behind a private CA needs that CA in the host's system trust store, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
+**libSQL token in a URL.** A libSQL URL that arrives with a token in its query (`authToken`, `auth_token` or `jwt`, for example from `DATABASE_URL` or a `db.url` the operator wrote) is normalized when the configuration is loaded: the value moves to `db.token` in `secrets.yml` (when that key is empty; a different existing token wins and the URL's copy is dropped with one warning that names the key, never the value), and the parameter is removed from the saved URL. The token never appears in a log, an error or the admin panel. **Private CA:** the pure-Go driver has no per-connection trust setting, so the database key `db.tls.ca` ("Connection Strings" → TLS; `db.cache.tls.ca` is the cache's key and is unaffected) does not apply to libSQL, and neither do `db.tls.cert` and `db.tls.key`: a self-hosted sqld behind a private CA needs that CA in the host's system trust store, and any of the three keys set for a libSQL database is simply not used (no error, no warning, "Connection Strings" → TLS).
 
 **Configuration:**
 ```yaml
@@ -9531,7 +9531,7 @@ These values are constants in code, never settings. A key of this name in a conf
 
 **This specification carries no migrations.** There is no legacy key name, legacy column, legacy table or renamed-file upgrade, and none is added until the user declares that migrations start at a named specification version.
 
-- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A guarded `ADD COLUMN` stays only for a column added after the reset cutoff.
+- **Existing migrations are removed.** A project that carries migration code deletes all of it: migration files, directories, tools and commands; data conversions and backfills; handling of legacy keys, columns, tables, paths and formats; table rebuilds and their snapshots; and the tests and documentation for them. Every table is written in its final form in its `CREATE TABLE` statement and every key under its current name. A column added after the reset cutoff is in that statement and also has a guarded `ADD COLUMN`, so an install at or above the cutoff gains it without a reset (PART 10); that is the only schema statement an existing table ever gets.
 - **Verifying an older password hash is not a migration.** A stored bcrypt hash is verified and replaced with Argon2id at the next successful sign-in, at every version and with migrations off (PART 11). It matters only for an install that is not reset; a reset install holds no old hash. New hashes are always Argon2id.
 - The title line of this specification ends with its version, `{major}.{minor}.{%Y%m%d%H%M}`.
 - The **reset cutoff** is `202612310712`. It moves only when a change to this specification alters a setting or the database schema. It is never later than the timestamp of the title line, so an install made from this version is never below it.
@@ -14752,7 +14752,6 @@ CREATE TABLE IF NOT EXISTS recovery_acknowledgements (
 );
 -- Acknowledgement: one transaction marks the row used, sets the credential active (totp_secrets.state or passkeys.state),
 -- sets its key set active and deletes the account's previous set; an invalid, expired, used or mismatched ID (or a set whose digest no longer matches) changes nothing
--- An upgraded table gains set_digest with ADD COLUMN (default ''); a row with an empty digest never verifies and is purged by token_cleanup, so an enrollment pending at upgrade time is simply started again
 -- token_cleanup deletes expired or used rows of webauthn_challenges, reauth_proofs, partial_sessions and recovery_acknowledgements, expired pending totp_secrets and passkeys, and pending_ack recovery_keys sets older than 15 minutes
 
 -- ----------------------------------------------------------------------------
@@ -19138,8 +19137,6 @@ CREATE TABLE IF NOT EXISTS security_thanks (
     disclosed_on DATE NOT NULL
 );
 ```
-
-**Researcher-language schema upgrade:** If an existing `security_reports` table lacks `researcher_language`, add it as `VARCHAR(255) NOT NULL DEFAULT 'en'` in the idempotent schema transaction. Existing rows use `en` because their request language was not persisted; new rows store the canonical supported locale resolved at submission. This is additive and requires no table rebuild.
 
 **`contact_enc` is NOT NULL.** The researcher's email is a required field of the form, so every new row stores `contact_enc`. A a row of it whose `contact_enc` is NULL has no researcher address, so no acknowledgment or status email is sent for it and key rotation has no `contact_enc` to re-encrypt there (its `body_enc` is still re-encrypted).
 
@@ -36964,7 +36961,7 @@ Admin clicks "Invite New Admin"
 
 **Demotion transition.** When an external login finds no `admin_groups` match for an account whose `admins` row (matched by `(source, external_id)`) is enabled, the server appends the audit event `admin.demoted` (admin username, provider), then runs ONE `users.db` transaction (`admins`, `users` and `tokens` live in that one database): (1) the `admins` row is set `enabled = 0` and its `groups` cleared; it is never deleted, so audit entries and every reference to the admin stay valid, and its local fallback password, TOTP secrets, passkeys and recovery keys stay stored but cannot sign in while the row is disabled; (2) every `adm_` token of that admin is revoked; (3) the regular-user row is found by `(source, external_id)` in `users` and used as is. The transaction never creates it: demotion is immediate and does not wait for any browser step. When none exists and `auto_register` is `true`, the login continues after the commit into the first-login username confirmation flow of PART 34 (`role_mapping`, the admin's username as the prefill), and the account is created only when the visitor confirms, audited as `user.registered`; if that step is abandoned, no regular-user row exists and the demotion still stands. When none exists and `auto_register` is `false`, the login is refused as an unknown user. Either way steps 1 and 2 have committed, because admin access is revoked regardless. Right after the commit the admin's `admin_sessions` rows (a Server list table in `server.db`: one SQLite transaction cannot span the two files) are deleted in a second step. Nothing waits on it, because every admin request requires the admin row of the session to be enabled, so a disabled admin's sessions stop working at the commit; a deletion that fails or is interrupted is repeated by the session cleanup task. In a shared remote database both steps may run in one transaction. Nothing of the admin row (password, MFA, tokens) is copied to the user row: the regular-user account has only its own credentials. A failed transaction leaves the row enabled and the login is refused; the next login repeats the transition, and because the audit event comes first a repeat can duplicate it but never leave it missing. Later logins of the same identity match the disabled admin row, never sign in as an admin, and resolve the regular-user account; if `admin_groups` matches again the same `admins` row is re-enabled (`admin.enabled`, enabled by `system`) instead of a second row being created. An administrator can also re-enable a demoted row by hand, but the next external login demotes it again while the groups do not match.
 
-**Matching rule:** for OIDC/LDAP/SAML-backed admins, the stable identity key is `external_id` + provider source, not mutable username/email. Two accounts can never hold the same non-NULL pair: the database enforces it with a UNIQUE index over `(source, external_id)` that skips NULL rows (a partial index on `WHERE external_id IS NOT NULL` for SQLite, PostgreSQL and MSSQL; MySQL/MariaDB has no partial indexes and allows many NULLs in a unique index, so it takes the plain form), so concurrent sign-ins on any node cannot both link one identity: the loser's write fails and that sign-in is refused with the generic login failure. **Upgrade:** an older database holds the same-named non-UNIQUE index; the idempotent schema step creates the UNIQUE one in its place when no non-NULL pair is duplicated. When duplicates exist it keeps the old index, logs one WARN with the number of duplicated pairs, refuses sign-in for each duplicated pair with the generic login failure until an administrator resolves them, and tries again at every start.
+**Matching rule:** for OIDC/LDAP/SAML-backed admins, the stable identity key is `external_id` + provider source, not mutable username/email. Two accounts can never hold the same non-NULL pair: the database enforces it with a UNIQUE index over `(source, external_id)` that skips NULL rows (a partial index on `WHERE external_id IS NOT NULL` for SQLite, PostgreSQL and MSSQL; MySQL/MariaDB has no partial indexes and allows many NULLs in a unique index, so it takes the plain form), so concurrent sign-ins on any node cannot both link one identity: the loser's write fails and that sign-in is refused with the generic login failure.
 
 ## Server Admin Security
 

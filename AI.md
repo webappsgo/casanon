@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612311043
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202612311053
 
 **Name**: {project_name}
 
@@ -920,7 +920,7 @@ Every project ships workflow files for all five CI/CD providers. Same gates, dif
 1. **Security-only workflows** (secret scan, SHA/digest policy, dependency audit) — no build dependency; safe to add anytime
 2. **`ci.yml` and `release.yml`** — add **last**, only after all code is complete, `make test` passes, and the lint gate is clean; these trigger a full build on push and will fail immediately if the code is not ready
 
-Go projects never have `build-toolchain.yml` — `casjaysdev/go:latest` is maintained externally and needs no per-project rebuild workflow.
+Go projects have no `build-toolchain.yml` by default — `casjaysdev/go:latest` is maintained externally and needs no per-project rebuild workflow; the workflow exists only beside a justified `docker/Dockerfile.build`.
 
 **Toolchain image — `casjaysdev/go:latest`.** All Go CI jobs and containerized builds use this maintained image by default; a build image declared in IDEA.md overrides it, and a `docker/Dockerfile.build` is created only for a genuine custom need the image cannot satisfy — then it MUST be `FROM casjaysdev/go:latest` (extend, never replace). This picks the toolchain image only; the runtime image (final stage of `docker/Dockerfile`) is a separate decision. Image defaults: `CGO_ENABLED=0`, `GOFLAGS=-buildvcs=false`, `GOTOOLCHAIN=auto`, `GOTELEMETRY=off`. Pre-installed tools:
 
@@ -48502,7 +48502,7 @@ All workflows MUST set these environment variables:
 
 **File:** `.github/workflows/ci.yml`
 
-Runs on push and pull requests; security jobs (`secret-scan`, `workflow-policy`, `vuln-scan`, `image-scan`) also run on the weekly schedule. Every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` — never installs tools inline. No `ensure-build-image` gate, no `build-toolchain.yml`.
+Runs on push and pull requests; security jobs (`secret-scan`, `workflow-policy`, `vuln-scan`, `image-scan`) also run on the weekly schedule. Every job except `secret-scan`, `image-scan` and the scheduled database-compatibility job runs inside `container: image: casjaysdev/go:latest` — never installs tools inline. No `ensure-build-image` gate, no `build-toolchain.yml` by default.
 
 **Host-runner jobs:** `secret-scan` and `image-scan` run directly on the host runner (`runs-on: ubuntu-26.04`, NO `container:`): the docker-based truffleHog action and the image build need the host Docker daemon, which a job inside the Go container does not have. They install no tool inline either (pinned actions only). `image-scan` has no `needs`: it builds its own image, so the weekly schedule, where `build` is skipped, still runs it.
 
@@ -74126,7 +74126,7 @@ make docker
 **PART 28: CI/CD Workflows**
 - [ ] The previous stable tag is found for every stable form (`1.2.3`, `v1.2.3`, `V1.2.3`) with beta tags excluded
 - [ ] GitLab schedules carry `SCHEDULE_TARGET` (`binary` for the devel binary run, `image` for the devel image run) and each job's schedule rule checks it
-- [ ] `.github/workflows/ci.yml` — build, test, lint, coverage, and all security jobs (uses `container: image: casjaysdev/go:latest` — no `build-toolchain.yml`)
+- [ ] `.github/workflows/ci.yml` — build, test, lint, coverage, and all security jobs (uses `container: image: casjaysdev/go:latest`, or the `:build` image of a justified `docker/Dockerfile.build`)
 - [ ] release.yml - Stable releases
 - [ ] beta.yml - Beta releases
 - [ ] licenses.yml - License check (recommended, not required)
@@ -74679,7 +74679,7 @@ make docker
 
 ### Workflow Files
 
-- [ ] `ci.yml` — build, test, lint, coverage, and all security jobs (uses `container: image: casjaysdev/go:latest` — no `build-toolchain.yml`)
+- [ ] `ci.yml` — build, test, lint, coverage, and all security jobs (uses `container: image: casjaysdev/go:latest`, or the `:build` image of a justified `docker/Dockerfile.build`)
 - [ ] `release.yml` - Stable releases (tag trigger)
 - [ ] `beta.yml` - Beta releases (`*-beta` tag trigger)
 - [ ] `devel.yml` - Daily builds (cron + eligible code-changing push to `main`; documentation-only pushes are filtered)
@@ -75473,7 +75473,7 @@ Implement the required client, then any project-specific optional features:
 - [ ] Docker builds successfully
 - [ ] Docker Compose files work (prod, dev, test)
 - [ ] `docker/Dockerfile.build` does NOT exist by default — Go projects use `casjaysdev/go:latest` directly; it exists only for a genuine custom need the image cannot satisfy, and then it is `FROM casjaysdev/go:latest`
-- [ ] `ci.yml` and `release.yml` use `container: image: casjaysdev/go:latest` — no `ensure-build-image` pre-flight, no `build-toolchain.yml`
+- [ ] `ci.yml` and `release.yml` use `container: image: casjaysdev/go:latest` — no `ensure-build-image` pre-flight, no `build-toolchain.yml` (a justified `docker/Dockerfile.build` replaces this with its pulled `:build` image)
 - [ ] CI/CD workflows configured
 - [ ] Automated builds work
 - [ ] Multi-platform builds work (8 platforms)

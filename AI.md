@@ -1,4 +1,4 @@
-# {PROJECT_NAME} GO SERVER Specification - 0.0.202612311544
+# {PROJECT_NAME} GO SERVER Specification - 0.0.202701010029
 
 **Name**: {project_name}
 
@@ -9297,7 +9297,7 @@ Only tasks an operator may turn off have `enabled`; every other task always runs
 | `backup.encryption.password` | `""` | | Setting it encrypts backups (secret) |
 | `update.branch` | `stable` | | Release channel: `stable`, `beta` or `devel` |
 | `update.auto_install` | `false` | | Install updates instead of only announcing them; needs the update check |
-| `update.defer` | `0` | days | Wait this long after a release before installing it |
+| `update.defer` | `0` | duration; a bare number is days | Wait this long after a release before installing it |
 | `update.min_version.cli` | `""` | | Oldest CLI accepted; empty accepts any |
 | `update.min_version.agent` | `""` | | Oldest agent accepted; empty accepts any |
 | `cli.binary_download.require_auth` | `false` | | A token is needed to download the CLI |
@@ -9559,7 +9559,7 @@ These values are constants in code, never settings. A key of this name in a conf
   - **Turning it off:** `app_reset: false` together with `reset_floor`, as above; the section then stays in `SPEC.md`. A project that never had the reset on removes the section, or keeps `app_reset: false`.
 - **Temporary, while migrations are off: the AI turns the reset on.** A new project, one with no application code when the AI first works on it, has no install to reset: the AI adds nothing there. In every other project the AI adds the override to `SPEC.md` (creating the file when there is none) when it next works on the project, with the extra line `set_by: specification` under the same heading. It adds nothing when `SPEC.md` already has an `app_reset` line, and never changes a line the user decided, `app_reset: false` included. When this specification no longer holds this paragraph, the AI turns every `## App reset` section marked `set_by: specification` into `app_reset: false` with its `reset_floor`, as above.
 - **Reset is step 0 of startup, then startup runs as normal.** It deletes only for a project whose `SPEC.md` sets `app_reset` or a `reset_floor` (above); without either it only reads the record, gives the one WARN for an install older than the cutoff and goes on. Only a server start runs it, never `--help`, `--version`, `--status`, `--service`, `--maintenance` or `--update`. It runs in exactly this order, and each step uses only what the earlier ones produced:
-  1. **Run context and paths.** Resolve root or user, container or host, and every app directory. When another instance of this server is running, stop here as a normal start does; nothing is touched.
+  1. **Run context and paths.** Resolve root or user, container or host, and every app directory. When another instance of this server is running, stop here as a normal start does; nothing is touched. Another instance is one the PID file names as running, checked whatever `server.pid_file` says (the configuration is not read yet); where there is no PID file (`server.pid_file: false`, a container, Windows), the service manager or container runtime keeps a single instance and step 0 relies on it.
   2. **Read the configuration, read-only.** `server.yml`, `server.d/`, `secrets.yml` and, when nothing is saved, the init-only `DATABASE_URL`, `DB_*`, `CACHE_URL` and `CACHE_*`, with `${NAME}` references expanded. Current key names only. Nothing is written, generated or defaulted to disk; the private-path rules apply to this read as to any other, and a permission they correct is the one change allowed. Step 0 is not a setup command, so the rule that setup never resets a configuration does not apply to it.
   3. **Connect to the database.** Open the primary named by `db.url` or `db.driver`, else the first `db.cluster` member, then whichever member the newest promotion record names, with the TLS files the configuration names; without a remote database, open `server.db` read-only. When a configured remote database, the primary or any member, cannot be reached, delete nothing: startup continues into `maintenance` and the next start tries again.
   4. **Read the two records.** The database's, `server_state`, and the node's own, `server.spec_version` in its `server.yml`. An install that has run has a record or a database (the local mirror counts); a configuration written by hand for a first start has neither and is never wiped. A store is **stale** when its record is missing or older than the cutoff. When neither is stale, close the connections and go to normal startup.
@@ -21131,13 +21131,13 @@ func validateConfig(cfg *Config) {
 server:
   # Default: serve from root (auto-detects from reverse proxy)
   base_path: /
-  # baseurl: /myproject   # Serve from /myproject/*
-  # baseurl: /api/v2      # Serve from /api/v2/*
+  # base_path: /myproject   # Serve from /myproject/*
+  # base_path: /api/v2      # Serve from /api/v2/*
 ```
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `baseurl` | URL path prefix for all routes | `/` (auto-detect) |
+| `server.base_path` | URL path prefix for all routes | `/` (auto-detect) |
 
 **Use cases:**
 - `/` - Standard deployment (default)
@@ -21617,7 +21617,7 @@ contact:
 
 | Transport | Format expected | Server adapts to |
 |-----------|------------------|-------------------|
-| `telegram` | Bot HTTP API URL with `chat_id` query param | `POST {url}&text={urlencoded message}` |
+| `telegram` | Bot HTTP API URL with `chat_id` query param | `POST {url without its query}` with the JSON body `{"chat_id": "{chat_id}", "text": "{message}"}`, so the message is inside the signed bytes |
 | `discord` | Webhook URL | `POST {url}` body `{"content": "<message>", "username": "{app_name}"}` |
 | `slack` | Incoming Webhook URL | `POST {url}` body `{"text": "<message>"}` |
 | `mattermost` | Incoming Webhook URL | Slack-compatible body |
@@ -34165,7 +34165,6 @@ messages:
 
 | Element | Type | Description |
 |---------|------|-------------|
-| Enable announcements | Toggle | Turn announcements on/off |
 | Announcement list | Table | All announcements |
 | Add announcement | Button | Create new announcement |
 | Type | Dropdown | warning, info, error, success |
@@ -63045,7 +63044,7 @@ func EnsureConfigured() error {
 
 ```go
 // src/client/gui/gui.go
-//go:build gui
+//go:build windows || darwin
 
 package gui
 
@@ -63063,15 +63062,12 @@ import (
     "github.com/gogpu/ui/widget"
 )
 
-// GUI is conditionally compiled
-//go:build windows || darwin
+// Built for Windows and macOS only; the Linux backend is separate ("Built-in GUI")
 
 func IsGUIAvailable() bool {
     env := display.DetectDisplayEnv()
     return env.HasDisplay && !env.IsSSH && !env.IsMosh
 }
-
-//go:build windows || darwin
 
 // LaunchGUI opens the gogpu/ui window through gogpu/gogpu; the Linux file presents the same widget tree through its own backend ("Built-in GUI")
 func LaunchGUI(config *Config) error {
@@ -68568,7 +68564,7 @@ A provider whose `backchannel_logout` is turned on after users signed in has `NU
 
 SAML is a browser protocol; API clients cannot complete it headlessly. The API flow bridges to the system browser:
 
-The routes are in the Auth API table and the exact steps are under "SAML API-mode (native/JSON client) flow" there: `GET /api/{api_version}/server/auth/saml/{provider}` returns `{ redirect_url, request_id }`, the browser completes the login at the ACS endpoint, and the client then polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone: `202` while pending, `200` with the session token (or a 2FA challenge) once the ACS step completed, `410` once `request_id` expires. A new account completes the first-login username confirmation in the browser before the `code` is minted.
+The routes are in the Auth API table and the exact steps are under "SAML API-mode (native/JSON client) flow" there: `GET /api/{api_version}/server/auth/saml/{provider}` returns `{ redirect_url, request_id }`, the browser completes the login at the ACS endpoint, and the client then polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone: `202` while pending, `200` with `data.token` (or a 2FA challenge) once the ACS step completed, `410` once `request_id` expires. A new account completes the first-login username confirmation in the browser before the `code` is minted.
 
 ## Configuration
 
@@ -69656,14 +69652,14 @@ Organizations - only for projects with multi-user collaboration.
 | `/api/{api_version}/server/auth/invite/server/{token}` | GET | Validate Server Admin invite token |
 | `/api/{api_version}/server/auth/invite/server/{token}` | POST | Complete admin invite: `{ "username", "email", "password" }`, all required |
 | `/api/{api_version}/server/auth/oidc/{provider}` | GET | Begin OIDC login: returns `{ redirect_url, request_id }` for the native client to open in a system browser (see "OIDC API-mode flow") |
-| `/api/{api_version}/server/auth/oidc/{provider}/callback` | POST | Exchange `request_id` for a session token once the browser callback has completed, mapping rules already applied; returns `202 pending` until then |
+| `/api/{api_version}/server/auth/oidc/{provider}/callback` | POST | Exchange `request_id` for the login token once the browser callback has completed, mapping rules already applied; returns `202 pending` until then |
 | `/api/{api_version}/server/auth/ldap` | GET | List enabled LDAP providers and their display names for login UI/client selection |
 | `/api/{api_version}/server/auth/ldap/{provider}` | POST | LDAP authentication for the selected provider, then apply user/admin mapping rules; a new account that needs the first-login username confirmation answers `202` instead of a token ("LDAP API-mode onboarding handoff") |
-| `/api/{api_version}/server/auth/ldap/{provider}/exchange` | POST | Exchange `request_id` for a session token once the browser username confirmation has completed; returns `202 pending` until then |
+| `/api/{api_version}/server/auth/ldap/{provider}/exchange` | POST | Exchange `request_id` for the login token once the browser username confirmation has completed; returns `202 pending` until then |
 | `/api/{api_version}/server/auth/saml` | GET | List enabled SAML providers and their display names for login UI/client selection |
 | `/api/{api_version}/server/auth/saml/{provider}` | GET | Begin SAML login: returns `{ redirect_url, request_id }` for the native client to open in a system browser |
 | `/api/{api_version}/server/auth/saml/{provider}/metadata` | GET | SP metadata XML (public/enabled by default) |
-| `/api/{api_version}/server/auth/saml/{provider}/exchange` | POST | Exchange `request_id` for a session token once the browser ACS callback has completed; returns `202 pending` until then |
+| `/api/{api_version}/server/auth/saml/{provider}/exchange` | POST | Exchange `request_id` for the login token once the browser ACS callback has completed; returns `202 pending` until then |
 | `/api/{api_version}/server/auth/saml/{provider}/slo` | POST | Initiate SP-initiated Single Logout for the current session; returns `{ redirect_url }` to open in the browser |
 
 **Auth API contracts:** `POST /api/{api_version}/server/auth/verify` (the canonical JSON route; the web route `/server/auth/verify/{token}` is the link page and its CSRF form) accepts `{ "token": "…" }`, looks up only the token hash, and returns `200 { "verified": true }` after atomically marking the address verified and consuming the token. Malformed, invalid, expired, and replayed tokens share `400 INVALID_VERIFICATION_TOKEN`; the response never identifies the account. `POST /api/{api_version}/server/auth/register` accepts `{ "username", "email", "password" }` with the same validation as the web form and answers `201` with `{ "status": "pending_verification" }` (when `require_email_verification` is on, SMTP works and an absolute origin resolves: the account stays pending until the emailed link is used; with verification required and no origin resolved no account is created and the answer is `503`, "When no origin resolves") or `{ "status": "active" }`; a taken username or email never answers `409`: while email verification is in effect it answers exactly like a new registration (`201 { "status": "pending_verification" }`, same timing, no account created, nothing sent), and otherwise `422` with the generic message `Unable to complete registration.` of the web form. `POST /api/{api_version}/server/auth/password/forgot` accepts `{ "email": "…" }` or `{ "username": "…" }` (exactly one identifier), always returns `202` with the same generic message, and sends the reset email only when a verified account matches and SMTP works; the response never confirms whether an account exists. `POST /api/{api_version}/server/auth/username/forgot` accepts `{ "email": "…" }`, always returns `202` with the same generic message, and sends a username reminder only when a verified account matches; the response never confirms whether an account exists. `POST /api/{api_version}/server/auth/refresh` requires exactly one valid `admin_session` or `user_session` cookie; if both are present it returns `400 AMBIGUOUS_SESSION` without rotating either. Server Admin invite validation GET returns `200 { "valid": true, "expires_at": "…" }` for valid tokens and the same `404 INVALID_INVITE` for invalid, expired, consumed, or revoked tokens. Completion POST accepts `{ "username": "…", "email": "…", "password": "…" }` from both the web form and API, atomically consumes one use and creates an admin with an Argon2id password hash, then returns `201 { "admin": {"username":"…","email":"masked"}, "status":"active" }`; no credential or raw token is echoed. Admin invite creation accepts `{ "expires_at": "<RFC3339 UTC or null>", "max_uses": 1 }` (max uses 1–100; 0 is allowed only when an operator explicitly requests unlimited use), stores only a hash, and returns `201` with `{ "id", "url", "expires_at", "max_uses" }` (the same field names as the route table); the URL is returned once and never logged. Invalid input is `400`, duplicate/exhausted conflicts `409`, unauthenticated `401`, insufficient role `403`, and unknown resources `404`.
@@ -69675,7 +69671,7 @@ Organizations - only for projects with multi-user collaboration.
 1. Client calls `GET /api/{api_version}/server/auth/oidc/{provider}` and receives `{ redirect_url, request_id }`. The server creates the transaction `request_id` holding `state`, `nonce` and the PKCE `code_verifier` (S256 challenge in the URL), and sets the provider `redirect_uri` to the browser callback `/server/auth/oidc/{provider}/callback`.
 2. Client opens `redirect_url` in the system browser; the user authenticates at the provider.
 3. The provider redirects the browser to `/server/auth/oidc/{provider}/callback`. The server matches `state` to the transaction, exchanges the authorization code with the held `code_verifier`, validates the ID token (`nonce`, issuer, audience), resolves the identity and applies the mapping rules. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first. Only once the account exists does the server mint a one-time `code` stored on the transaction. The browser shows a "you may return to the app" page; it carries no code and no deep link.
-4. Client calls `POST /api/{api_version}/server/auth/oidc/{provider}/callback` with `{ request_id }` alone. It returns `202 pending` until step 3 has completed, then `200` with the session token (or the 2FA challenge, matching the login response shape).
+4. Client calls `POST /api/{api_version}/server/auth/oidc/{provider}/callback` with `{ request_id }` alone. It returns `202 pending` until step 3 has completed, then `200` with the response of "API login" (`data.token`, or the 2FA challenge).
 5. `request_id` is a 256-bit random secret returned only to the client that began the login, so holding it is the binding: the exchange requires it, and polling with `request_id` is the one supported handoff: the server defines no callback URI, no client registration and no deep link, and the one-time `code` is stored server-side as its SHA-256 hash and never leaves the server. The transaction, `state` and `code` are single-use and expire after 5 minutes by default; a replayed or mismatched `request_id`, `state` or `code` returns `400 INVALID_REQUEST` and ends the transaction.
 
 **SAML API-mode (native/JSON client) flow:** SAML is inherently a browser redirect + POST-binding protocol, so a native client cannot receive the assertion directly. The API flow bridges this the same way it does for OIDC (get URL → exchange), but the exchange is decoupled because the assertion lands in the browser, not the client:
@@ -69683,12 +69679,12 @@ Organizations - only for projects with multi-user collaboration.
 1. Client calls `GET /api/{api_version}/server/auth/saml/{provider}` and receives `{ redirect_url, request_id }`. The `redirect_url` embeds the AuthnRequest and a server-generated `RelayState` bound to `request_id`.
 2. Client opens `redirect_url` in the system browser. The user authenticates at the IdP.
 3. The IdP POSTs the SAMLResponse to the SP browser endpoint `/server/auth/saml/{provider}/acs`. The SP validates the assertion, resolves the identity, and stores a short-lived one-time `code` keyed by `request_id`/`RelayState`. If a first-login username confirmation is required, the browser completes `/server/auth/external/username` first; the `code` is only minted once the account exists. The browser shows a "you may return to the app" success page; it carries no code and no deep link.
-4. Client polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone. It returns `202 pending` until the ACS callback has completed, then `200` with the session token (or a 2FA challenge, matching the login response shape).
+4. Client polls `POST /api/{api_version}/server/auth/saml/{provider}/exchange` with `{ request_id }` alone. It returns `202 pending` until the ACS callback has completed, then `200` with the response of "API login" (`data.token`, or a 2FA challenge).
 5. `request_id`/`code` are single-use, bound to the originating client, and expire after a short window (default 5m) to prevent interception or replay.
 
 **SLO in API-mode:** `POST /api/{api_version}/server/auth/saml/{provider}/slo` ends the local session immediately and, when `idp_slo_url` is set, returns `{ redirect_url }` for the client to open so the IdP session is also terminated; IdP-initiated logout is handled entirely server-side at `/server/auth/saml/{provider}/slo/callback`.
 
-**LDAP API-mode onboarding handoff.** A returning LDAP user is answered by the credential `POST` alone. When the login succeeds for a NEW external account that needs the first-login username confirmation, `POST /api/{api_version}/server/auth/ldap/{provider}` has already verified the credentials, so it creates a short-lived transaction (5 minutes, single-use) and answers `202 { "status": "username_required", "request_id": "…", "redirect_url": "{origin}/server/auth/external/username?request_id=…" }` instead of a token; no account exists yet and the password is never stored. The client opens `redirect_url` in the system browser, the server binds the transaction to the browser's pre-auth session cookie and answers `303` to the same page without the query (so `request_id` does not stay in a URL), and the user confirms or edits the username there ("Username Resolution"). Only once the account exists does the server mint the one-time `code`; the client calls `POST /api/{api_version}/server/auth/ldap/{provider}/exchange` with `{ "request_id": "…" }` alone, which returns `202 pending` until the browser step has completed and then `200` with the session token (or the 2FA challenge, matching the login response shape). `request_id` is a 256-bit secret returned only to the client that logged in, so holding it is the binding; a replayed, expired or mismatched `request_id` returns `400 INVALID_REQUEST` and ends the transaction.
+**LDAP API-mode onboarding handoff.** A returning LDAP user is answered by the credential `POST` alone. When the login succeeds for a NEW external account that needs the first-login username confirmation, `POST /api/{api_version}/server/auth/ldap/{provider}` has already verified the credentials, so it creates a short-lived transaction (5 minutes, single-use) and answers `202 { "status": "username_required", "request_id": "…", "redirect_url": "{origin}/server/auth/external/username?request_id=…" }` instead of a token; no account exists yet and the password is never stored. The client opens `redirect_url` in the system browser, the server binds the transaction to the browser's pre-auth session cookie and answers `303` to the same page without the query (so `request_id` does not stay in a URL), and the user confirms or edits the username there ("Username Resolution"). Only once the account exists does the server mint the one-time `code`; the client calls `POST /api/{api_version}/server/auth/ldap/{provider}/exchange` with `{ "request_id": "…" }` alone, which returns `202 pending` until the browser step has completed and then `200` with the response of "API login" (`data.token`, or the 2FA challenge). `request_id` is a 256-bit secret returned only to the client that logged in, so holding it is the binding; a replayed, expired or mismatched `request_id` returns `400 INVALID_REQUEST` and ends the transaction.
 
 ### Users (`/api/{api_version}/users/`)
 
